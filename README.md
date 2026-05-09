@@ -8,11 +8,17 @@
 </p>
 
 <p align="center">
-  <a href="#install"><img src="https://img.shields.io/badge/install-npx_ay--framework-06b6d4?style=flat-square" alt="Install"/></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-white?style=flat-square" alt="MIT License"/></a>
-  <a href="#commands"><img src="https://img.shields.io/badge/commands-13-06b6d4?style=flat-square" alt="13 Commands"/></a>
-  <a href="#modes"><img src="https://img.shields.io/badge/modes-6-06b6d4?style=flat-square" alt="6 Modes"/></a>
+  <a href="https://github.com/walidboulanouar/ay-framework/stargazers"><img src="https://img.shields.io/github/stars/walidboulanouar/ay-framework?style=flat-square&color=7c3aed" alt="Stars"/></a>
+  <a href="https://github.com/walidboulanouar/ay-framework/network/members"><img src="https://img.shields.io/github/forks/walidboulanouar/ay-framework?style=flat-square&color=7c3aed" alt="Forks"/></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/walidboulanouar/ay-framework?style=flat-square&color=white" alt="MIT License"/></a>
+  <a href="https://github.com/walidboulanouar/ay-framework/releases"><img src="https://img.shields.io/github/v/release/walidboulanouar/ay-framework?style=flat-square&color=06b6d4" alt="Release"/></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-white?style=flat-square" alt="Cross-platform"/>
+</p>
+
+<p align="center">
+  <a href="#install"><img src="https://img.shields.io/badge/npx-ay--framework-7c3aed?style=for-the-badge&logo=npm&logoColor=white" alt="Install"/></a>
+  <a href="#the-go-cycle"><img src="https://img.shields.io/badge//%2Fgo-autonomous_cycle-06b6d4?style=for-the-badge" alt="/go"/></a>
+  <a href="#modes"><img src="https://img.shields.io/badge/6_modes-13_commands-7c3aed?style=for-the-badge" alt="Modes"/></a>
 </p>
 
 <br/>
@@ -277,19 +283,98 @@ your-project/
 
 <br/>
 
-## vs. gstack
+## What AY Framework has that gstack doesn't
 
-| | gstack | ay-framework |
-|:---|:-------|:-------------|
-| **Focus** | Code review + QA + shipping | Full project lifecycle (plan to deploy) |
-| **Agent model** | Single agent, different skills | Multi-agent swarm with scoped ownership |
-| **Coordination** | None (one agent at a time) | File-based locks, HANDOFFS, BOARD |
-| **Task system** | None | Dependency-ordered task files |
-| **Human gates** | None | Plan approval + code review |
-| **First contact** | Lists available skills | Analyzes codebase, generates full setup |
-| **Learning** | Learnings file | Diff-from-plan + retro + learnings |
+[gstack](https://github.com/garrytan/gstack) by Garry Tan is excellent for single-agent workflows -- code review, QA, shipping. AY Framework builds on that foundation and adds everything needed for **multi-agent project lifecycles**.
 
-Both are great. gstack excels at single-agent quality workflows. AY Framework adds multi-agent coordination, task management, and a structured build lifecycle.
+### Multi-Agent Swarm with Scoped Ownership
+
+gstack runs one agent at a time with different skills. AY Framework runs **multiple agents in parallel**, each owning specific directories. A `frontend-builder` never touches `packages/api/`. A `db-architect` never writes React components. Scope boundaries prevent conflicts automatically.
+
+### Task Dependency Graph
+
+No task system in gstack. AY Framework has **dependency-ordered task files** with a full pipeline:
+
+```
+Task 01 (Foundation) ──> Task 02 (Schema) ──> Task 06 (Services) ──> Task 07 (CLI)
+                    └──> Task 03 (Clients) ──┘                  └──> Task 08 (MCP)
+                    └──> Task 09 (Web Auth) ──> Task 10 (UI)
+```
+
+Tasks have clear inputs, outputs, verification criteria, and unblock relationships. Agents self-organize via the dependency graph -- no coordinator needed.
+
+### File-Based Coordination Layer
+
+```
+.ay/tracking/
+  BOARD.md       -- who is doing what (kanban)
+  locks/         -- mutex: task-03.lock means "taken by api-builder"
+  HANDOFFS.md    -- async messages between agents
+  DECISIONS.md   -- architecture decision records
+  BLOCKERS.md    -- what is stuck and who owns it
+  METRICS.md     -- velocity tracking
+```
+
+gstack has learnings. AY Framework has a full coordination protocol: lock before build, write handoffs, update the board, log decisions.
+
+### Human-in-the-Loop Gates
+
+gstack skills run autonomously. AY Framework's `/go` cycle has **two mandatory human gates**:
+
+1. **Plan approval** -- Claude presents the plan, you say "go" or "change X"
+2. **Code review** -- Claude presents the output, you say "ship" or "fix X"
+
+Everything between the gates is autonomous. You control the what, Claude handles the how.
+
+### First Contact Protocol
+
+gstack lists available skills. AY Framework **analyzes your codebase** on first run:
+
+- Detects language, framework, tech stack
+- Maps directory structure
+- Reads git history for contributors
+- Proposes agents tailored to your project
+- Generates initial task breakdown
+
+For empty repos, it asks three questions and scaffolds everything.
+
+### Plan Verification (8 Dimensions)
+
+Before any build starts, the plan is verified across 8 dimensions:
+
+1. **Requirement coverage** -- every objective maps to a step
+2. **Task atomicity** -- no step creates more than 5 files
+3. **Dependency ordering** -- no forward references
+4. **File scope** -- all files within agent's scope
+5. **Test mapping** -- every requirement has a test
+6. **Context fit** -- plan folder under 2000 lines
+7. **Gap detection** -- no missing exports or error handling
+8. **Rules compliance** -- all universal rules present
+
+If any dimension fails, the plan is fixed before execution.
+
+### Self-Learning via Diff-from-Plan
+
+After every task, Claude compares what was planned vs what was actually built. Deviations are logged with reasons, impacts, and learnings. These compound across sessions -- future agents inherit the knowledge.
+
+### Full Comparison
+
+| Feature | gstack | ay-framework |
+|:--------|:-------|:-------------|
+| Agent model | Single agent, skill switching | Multi-agent swarm, scoped ownership |
+| Coordination | None | BOARD + locks + HANDOFFS |
+| Task system | None | Dependency graph with ordered tasks |
+| Human gates | None | Plan approval + code review |
+| First contact | Lists skills | Analyzes codebase, generates setup |
+| Plan quality | None | 8-dimension verification |
+| Learning | Learnings file | Diff-from-plan + retro + learnings |
+| Session handoff | None | /pause + /resume with full context |
+| Retro | Basic retro skill | Data-driven: git metrics, JSON trends |
+| Deployment | /ship skill | Full checklist + rollback + monitoring |
+| CLI | None | ayf status, doctor, add agent/skill/task |
+| Team mode | Hook-based enforcement | Hook-based + CLAUDE.md injection |
+
+Both tools are complementary. You can use gstack's `/review` and `/qa` alongside AY Framework's lifecycle management.
 
 <br/>
 

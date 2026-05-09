@@ -1,0 +1,25 @@
+{
+  "name": "ay-framework",
+  "version": "1.0.0",
+  "description": "Agent swarm framework for Claude Code",
+  "bin": {
+    "ay-framework": "bin/install.js"
+  },
+  "files": [
+    "bin",
+    "templates",
+    "tracking",
+    "hooks",
+    "docs",
+    "ETHOS.md",
+    "VERSION"
+  ],
+  "keywords": [
+    "claude-code",
+    "ai-agents",
+    "framework",
+    "gstack"
+  ],
+  "author": "AY Automate",
+  "license": "MIT"
+}

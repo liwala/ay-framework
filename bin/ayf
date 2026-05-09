@@ -1,0 +1,487 @@
+#!/usr/bin/env bash
+# ayf - AY Framework CLI
+# Install the gstack agent swarm framework into any project.
+# Usage: ayf init | ayf add agent|skill|task | ayf status | ayf doctor
+
+set -euo pipefail
+
+AYF_VERSION="1.0.0"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+FRAMEWORK_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+TEMPLATES_DIR="$FRAMEWORK_DIR/templates"
+PROJECT_DIR="$(pwd)"
+
+# Colors
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+BOLD='\033[1m'
+NC='\033[0m'
+
+print_header() {
+  echo ""
+  echo -e "${BOLD}${CYAN}AY Framework${NC} v${AYF_VERSION}"
+  echo -e "${CYAN}gstack agent swarm for Claude Code${NC}"
+  echo ""
+}
+
+print_success() { echo -e "  ${GREEN}+${NC} $1"; }
+print_info() { echo -e "  ${BLUE}>${NC} $1"; }
+print_warn() { echo -e "  ${YELLOW}!${NC} $1"; }
+print_error() { echo -e "  ${RED}x${NC} $1"; }
+
+# ─── INIT ───────────────────────────────────────────────────────────────────
+
+cmd_init() {
+  print_header
+
+  local project_name="${1:-}"
+  if [[ -z "$project_name" ]]; then
+    project_name="$(basename "$PROJECT_DIR")"
+    echo -e "  Project: ${BOLD}$project_name${NC} (from directory name)"
+    echo -e "  Path:    $PROJECT_DIR"
+    echo ""
+    read -p "  Continue? [Y/n] " confirm
+    if [[ "${confirm:-Y}" =~ ^[Nn] ]]; then
+      echo "  Aborted."
+      exit 0
+    fi
+  fi
+
+  echo ""
+  echo -e "${BOLD}Installing AY Framework...${NC}"
+  echo ""
+
+  # Create .claude directory structure
+  mkdir -p "$PROJECT_DIR/.claude/agents"
+  mkdir -p "$PROJECT_DIR/.claude/commands"
+  mkdir -p "$PROJECT_DIR/.claude/skills"
+  mkdir -p "$PROJECT_DIR/.ay/tracking/locks"
+  mkdir -p "$PROJECT_DIR/.ay/plans"
+  mkdir -p "$PROJECT_DIR/.ay/retros"
+  mkdir -p "$PROJECT_DIR/.ay/tasks"
+
+  # Copy router CLAUDE.md
+  if [[ -f "$PROJECT_DIR/CLAUDE.md" ]]; then
+    print_warn "CLAUDE.md exists -- backing up to CLAUDE.md.backup"
+    cp "$PROJECT_DIR/CLAUDE.md" "$PROJECT_DIR/CLAUDE.md.backup"
+  fi
+  sed "s/{{PROJECT_NAME}}/$project_name/g" "$TEMPLATES_DIR/CLAUDE.md" > "$PROJECT_DIR/CLAUDE.md"
+  print_success "CLAUDE.md (router)"
+
+  # Copy mode files
+  for mode in PLAN BUILD REVIEW QA SHIP RETRO; do
+    sed "s/{{PROJECT_NAME}}/$project_name/g" "$TEMPLATES_DIR/modes/CLAUDE-${mode}.md" > "$PROJECT_DIR/.claude/CLAUDE-${mode}.md"
+  done
+  print_success "6 mode files (PLAN, BUILD, REVIEW, QA, SHIP, RETRO)"
+
+  # Copy command files
+  local cmd_count=0
+  for cmd_file in "$TEMPLATES_DIR/commands/"*.md; do
+    if [[ -f "$cmd_file" ]]; then
+      cp "$cmd_file" "$PROJECT_DIR/.claude/commands/"
+      cmd_count=$((cmd_count + 1))
+    fi
+  done
+  print_success "$cmd_count command files"
+
+  # Copy tracking files
+  for track_file in BOARD.md AGENTS-LOG.md CHANGELOG.md DECISIONS.md HANDOFFS.md BLOCKERS.md METRICS.md; do
+    sed "s/{{PROJECT_NAME}}/$project_name/g" "$TEMPLATES_DIR/../tracking/$track_file" > "$PROJECT_DIR/.ay/tracking/$track_file"
+  done
+  touch "$PROJECT_DIR/.ay/tracking/locks/.gitkeep"
+  print_success "Tracking layer (BOARD, HANDOFFS, locks, etc.)"
+
+  # Copy agent template
+  cp "$TEMPLATES_DIR/agents/agent-template.md" "$PROJECT_DIR/.claude/agents/"
+  print_success "Agent template"
+
+  # Copy skill template
+  mkdir -p "$PROJECT_DIR/.claude/skills/skill-template"
+  cp "$TEMPLATES_DIR/skills/skill-template/SKILL.md" "$PROJECT_DIR/.claude/skills/skill-template/"
+  print_success "Skill template"
+
+  # Copy task template
+  cp "$TEMPLATES_DIR/tasks/task-template.md" "$PROJECT_DIR/.ay/tasks/"
+  print_success "Task template"
+
+  # Copy framework docs
+  cp "$FRAMEWORK_DIR/docs/FRAMEWORK.md" "$PROJECT_DIR/docs/"
+  print_success "Framework documentation"
+
+  # Create VERSION file
+  echo "1.0.0" > "$PROJECT_DIR/VERSION"
+  print_success "VERSION file"
+
+  # Create settings.json if not exists
+  if [[ ! -f "$PROJECT_DIR/.claude/settings.json" ]]; then
+    cat > "$PROJECT_DIR/.claude/settings.json" << 'SETTINGS'
+{
+  "permissions": {
+    "allow": [],
+    "deny": []
+  },
+  "mcpServers": {}
+}
+SETTINGS
+    print_success "settings.json"
+  else
+    print_info "settings.json already exists -- skipped"
+  fi
+
+  echo ""
+  echo -e "${GREEN}${BOLD}Framework installed.${NC}"
+  echo ""
+  echo "  Next steps:"
+  echo "    1. Edit CLAUDE.md with your project details"
+  echo "    2. Add agents:  ayf add agent <name> <scope>"
+  echo "    3. Add tasks:   ayf add task <number> <title>"
+  echo "    4. Add skills:  ayf add skill <name>"
+  echo "    5. Open Claude Code and run /go"
+  echo ""
+}
+
+# ─── ADD AGENT ──────────────────────────────────────────────────────────────
+
+cmd_add_agent() {
+  local name="${1:-}"
+  local scope="${2:-}"
+
+  if [[ -z "$name" ]]; then
+    print_error "Usage: ayf add agent <name> <scope-directory>"
+    echo "  Example: ayf add agent frontend-builder apps/web/"
+    exit 1
+  fi
+
+  if [[ -z "$scope" ]]; then
+    print_error "Scope directory required."
+    echo "  Example: ayf add agent frontend-builder apps/web/"
+    exit 1
+  fi
+
+  local agent_file="$PROJECT_DIR/.claude/agents/${name}.md"
+
+  if [[ -f "$agent_file" ]]; then
+    print_warn "Agent '$name' already exists. Overwrite? [y/N]"
+    read -p "  " confirm
+    if [[ ! "${confirm:-N}" =~ ^[Yy] ]]; then
+      echo "  Aborted."
+      exit 0
+    fi
+  fi
+
+  sed -e "s/{{AGENT_NAME}}/$name/g" \
+      -e "s|{{SCOPE}}|$scope|g" \
+      "$TEMPLATES_DIR/agents/agent-template.md" > "$agent_file"
+
+  print_success "Agent created: .claude/agents/${name}.md"
+  print_info "Edit the file to add skills and customize the scope."
+}
+
+# ─── ADD SKILL ──────────────────────────────────────────────────────────────
+
+cmd_add_skill() {
+  local name="${1:-}"
+
+  if [[ -z "$name" ]]; then
+    print_error "Usage: ayf add skill <name>"
+    echo "  Example: ayf add skill supabase-expert"
+    exit 1
+  fi
+
+  local skill_dir="$PROJECT_DIR/.claude/skills/${name}"
+
+  if [[ -d "$skill_dir" ]]; then
+    print_warn "Skill '$name' already exists."
+    exit 1
+  fi
+
+  mkdir -p "$skill_dir"
+  sed "s/{{SKILL_NAME}}/$name/g" "$TEMPLATES_DIR/skills/skill-template/SKILL.md" > "$skill_dir/SKILL.md"
+
+  print_success "Skill created: .claude/skills/${name}/SKILL.md"
+  print_info "Add domain knowledge, API references, and patterns to the SKILL.md file."
+}
+
+# ─── ADD TASK ───────────────────────────────────────────────────────────────
+
+cmd_add_task() {
+  local number="${1:-}"
+  local title="${2:-}"
+
+  if [[ -z "$number" || -z "$title" ]]; then
+    print_error "Usage: ayf add task <number> <title>"
+    echo "  Example: ayf add task 01 'Foundation and Monorepo Setup'"
+    exit 1
+  fi
+
+  # Zero-pad the number
+  local padded
+  padded=$(printf "%02d" "$number")
+  local slug
+  slug=$(echo "$title" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr -cd 'a-z0-9-')
+  local task_file="$PROJECT_DIR/.ay/tasks/${padded}-${slug}.md"
+
+  if [[ -f "$task_file" ]]; then
+    print_warn "Task file already exists: $task_file"
+    exit 1
+  fi
+
+  sed -e "s/{{TASK_NUMBER}}/$padded/g" \
+      -e "s/{{TASK_TITLE}}/$title/g" \
+      "$TEMPLATES_DIR/tasks/task-template.md" > "$task_file"
+
+  # Add to BOARD.md if it exists
+  local board="$PROJECT_DIR/.ay/tracking/BOARD.md"
+  if [[ -f "$board" ]]; then
+    echo "| $padded | $title | - | BACKLOG | - |" >> "$board"
+    print_info "Added to BOARD.md"
+  fi
+
+  print_success "Task created: .ay/tasks/${padded}-${slug}.md"
+}
+
+# ─── STATUS ─────────────────────────────────────────────────────────────────
+
+cmd_status() {
+  print_header
+
+  if [[ ! -f "$PROJECT_DIR/CLAUDE.md" ]]; then
+    print_error "No CLAUDE.md found. Run 'ayf init' first."
+    exit 1
+  fi
+
+  # Count components
+  local agents=0 skills=0 tasks=0 commands=0 modes=0 locked=0
+
+  [[ -d "$PROJECT_DIR/.claude/agents" ]] && agents=$(find "$PROJECT_DIR/.claude/agents" -name "*.md" ! -name "_template.md" 2>/dev/null | wc -l | tr -d ' ')
+  [[ -d "$PROJECT_DIR/.claude/skills" ]] && skills=$(find "$PROJECT_DIR/.claude/skills" -mindepth 1 -maxdepth 1 -type d ! -name "skill-template" 2>/dev/null | wc -l | tr -d ' ')
+  [[ -d "$PROJECT_DIR/.ay/tasks" ]] && tasks=$(find "$PROJECT_DIR/.ay/tasks" -name "*.md" ! -name "_template.md" 2>/dev/null | wc -l | tr -d ' ')
+  [[ -d "$PROJECT_DIR/.claude/commands" ]] && commands=$(find "$PROJECT_DIR/.claude/commands" -name "*.md" 2>/dev/null | wc -l | tr -d ' ')
+  [[ -d "$PROJECT_DIR/.claude" ]] && modes=$(find "$PROJECT_DIR/.claude" -name "CLAUDE-*.md" 2>/dev/null | wc -l | tr -d ' ')
+  [[ -d "$PROJECT_DIR/.ay/tracking/locks" ]] && locked=$(find "$PROJECT_DIR/.ay/tracking/locks" -name "*.lock" 2>/dev/null | wc -l | tr -d ' ')
+
+  echo -e "  ${BOLD}Components${NC}"
+  echo "  ────────────────────────────"
+  echo -e "  Modes:    ${BOLD}$modes${NC} / 6"
+  echo -e "  Agents:   ${BOLD}$agents${NC}"
+  echo -e "  Skills:   ${BOLD}$skills${NC}"
+  echo -e "  Tasks:    ${BOLD}$tasks${NC}"
+  echo -e "  Commands: ${BOLD}$commands${NC}"
+  echo -e "  Locked:   ${BOLD}$locked${NC}"
+  echo ""
+
+  # Show BOARD summary if exists
+  local board="$PROJECT_DIR/.ay/tracking/BOARD.md"
+  if [[ -f "$board" ]]; then
+    local backlog ready in_progress done
+    backlog=$(grep -c "BACKLOG" "$board" 2>/dev/null || echo 0)
+    ready=$(grep -c "READY" "$board" 2>/dev/null || echo 0)
+    in_progress=$(grep -c "IN PROGRESS" "$board" 2>/dev/null || echo 0)
+    done=$(grep -c "| DONE" "$board" 2>/dev/null || echo 0)
+
+    echo -e "  ${BOLD}Pipeline${NC}"
+    echo "  ────────────────────────────"
+    echo -e "  BACKLOG:     $backlog"
+    echo -e "  READY:       $ready"
+    echo -e "  IN PROGRESS: $in_progress"
+    echo -e "  DONE:        $done"
+    echo ""
+  fi
+
+  # Show active locks
+  if [[ "$locked" -gt 0 ]]; then
+    echo -e "  ${BOLD}Active Locks${NC}"
+    echo "  ────────────────────────────"
+    for lock in "$PROJECT_DIR/.ay/tracking/locks/"*.lock; do
+      local task_id
+      task_id=$(basename "$lock" .lock)
+      echo -e "  ${YELLOW}LOCKED${NC} $task_id"
+    done
+    echo ""
+  fi
+
+  # Show agents
+  if [[ "$agents" -gt 0 ]]; then
+    echo -e "  ${BOLD}Agents${NC}"
+    echo "  ────────────────────────────"
+    for agent in "$PROJECT_DIR/.claude/agents/"*.md; do
+      [[ "$(basename "$agent")" == "agent-template.md" ]] && continue
+      local aname
+      aname=$(basename "$agent" .md)
+      echo -e "  ${GREEN}*${NC} $aname"
+    done
+    echo ""
+  fi
+}
+
+# ─── DOCTOR ─────────────────────────────────────────────────────────────────
+
+cmd_doctor() {
+  print_header
+  echo -e "  ${BOLD}Health Check${NC}"
+  echo "  ────────────────────────────"
+
+  local issues=0
+
+  # Check CLAUDE.md
+  if [[ -f "$PROJECT_DIR/CLAUDE.md" ]]; then
+    print_success "CLAUDE.md exists"
+  else
+    print_error "CLAUDE.md missing -- run 'ayf init'"
+    issues=$((issues + 1))
+  fi
+
+  # Check modes
+  for mode in PLAN BUILD REVIEW QA SHIP RETRO; do
+    if [[ -f "$PROJECT_DIR/.claude/CLAUDE-${mode}.md" ]]; then
+      print_success "Mode: $mode"
+    else
+      print_error "Mode missing: CLAUDE-${mode}.md"
+      issues=$((issues + 1))
+    fi
+  done
+
+  # Check tracking
+  for track in BOARD.md HANDOFFS.md AGENTS-LOG.md; do
+    if [[ -f "$PROJECT_DIR/.ay/tracking/$track" ]]; then
+      print_success "Tracking: $track"
+    else
+      print_error "Tracking missing: $track"
+      issues=$((issues + 1))
+    fi
+  done
+
+  # Check locks dir
+  if [[ -d "$PROJECT_DIR/.ay/tracking/locks" ]]; then
+    print_success "Locks directory"
+  else
+    print_error "Locks directory missing"
+    issues=$((issues + 1))
+  fi
+
+  # Check for stale locks (>24h)
+  if [[ -d "$PROJECT_DIR/.ay/tracking/locks" ]]; then
+    local stale
+    stale=$(find "$PROJECT_DIR/.ay/tracking/locks" -name "*.lock" -mmin +1440 2>/dev/null | wc -l | tr -d ' ')
+    if [[ "$stale" -gt 0 ]]; then
+      print_warn "$stale stale lock(s) older than 24h"
+    fi
+  fi
+
+  # Check agents
+  local agent_count
+  agent_count=$(find "$PROJECT_DIR/.claude/agents" -name "*.md" ! -name "_template.md" 2>/dev/null | wc -l | tr -d ' ')
+  if [[ "$agent_count" -gt 0 ]]; then
+    print_success "$agent_count agent(s) defined"
+  else
+    print_warn "No agents defined -- run 'ayf add agent <name> <scope>'"
+  fi
+
+  # Check tasks
+  local task_count
+  task_count=$(find "$PROJECT_DIR/.ay/tasks" -name "*.md" ! -name "task-template.md" 2>/dev/null | wc -l | tr -d ' ')
+  if [[ "$task_count" -gt 0 ]]; then
+    print_success "$task_count task(s) defined"
+  else
+    print_warn "No tasks defined -- run 'ayf add task <number> <title>'"
+  fi
+
+  echo ""
+  if [[ "$issues" -eq 0 ]]; then
+    echo -e "  ${GREEN}${BOLD}All checks passed.${NC}"
+  else
+    echo -e "  ${RED}${BOLD}$issues issue(s) found.${NC}"
+  fi
+  echo ""
+}
+
+# ─── UPGRADE ────────────────────────────────────────────────────────────────
+
+cmd_upgrade() {
+  print_header
+  echo -e "  ${BOLD}Upgrading framework files...${NC}"
+  echo ""
+
+  # Only upgrade mode files and commands -- never touch CLAUDE.md, agents, skills, tasks, tracking
+  for mode in PLAN BUILD REVIEW QA SHIP RETRO; do
+    local src="$TEMPLATES_DIR/modes/CLAUDE-${mode}.md"
+    local dst="$PROJECT_DIR/.claude/CLAUDE-${mode}.md"
+    if [[ -f "$src" ]]; then
+      cp "$src" "$dst"
+      print_success "Mode: $mode"
+    fi
+  done
+
+  for cmd_file in "$TEMPLATES_DIR/commands/"*.md; do
+    if [[ -f "$cmd_file" ]]; then
+      cp "$cmd_file" "$PROJECT_DIR/.claude/commands/"
+      print_success "Command: $(basename "$cmd_file" .md)"
+    fi
+  done
+
+  cp "$FRAMEWORK_DIR/docs/FRAMEWORK.md" "$PROJECT_DIR/docs/" 2>/dev/null && print_success "FRAMEWORK.md"
+
+  echo ""
+  echo -e "  ${GREEN}${BOLD}Upgrade complete.${NC} Modes and commands updated. Your agents, skills, tasks, and tracking are untouched."
+  echo ""
+}
+
+# ─── HELP ───────────────────────────────────────────────────────────────────
+
+cmd_help() {
+  print_header
+  echo "  Usage: ayf <command> [args]"
+  echo ""
+  echo "  Commands:"
+  echo "    init [name]              Install framework into current project"
+  echo "    add agent <name> <scope> Add a new agent definition"
+  echo "    add skill <name>         Add a new skill pack"
+  echo "    add task <num> <title>   Add a new task file"
+  echo "    status                   Show framework status and pipeline"
+  echo "    doctor                   Health check -- find missing components"
+  echo "    upgrade                  Update modes and commands to latest"
+  echo "    version                  Show version"
+  echo "    help                     Show this help"
+  echo ""
+  echo "  Examples:"
+  echo "    cd my-project && ayf init"
+  echo "    ayf add agent api-builder packages/api/"
+  echo "    ayf add agent web-builder apps/web/"
+  echo "    ayf add skill nextjs-patterns"
+  echo "    ayf add task 01 'Foundation and Setup'"
+  echo "    ayf add task 02 'Database Schema'"
+  echo "    ayf status"
+  echo ""
+}
+
+# ─── MAIN ───────────────────────────────────────────────────────────────────
+
+main() {
+  local cmd="${1:-help}"
+  shift || true
+
+  case "$cmd" in
+    init)     cmd_init "$@" ;;
+    add)
+      local sub="${1:-}"
+      shift || true
+      case "$sub" in
+        agent) cmd_add_agent "$@" ;;
+        skill) cmd_add_skill "$@" ;;
+        task)  cmd_add_task "$@" ;;
+        *)     print_error "Unknown: ayf add $sub"; echo "  Use: agent, skill, or task"; exit 1 ;;
+      esac
+      ;;
+    status)   cmd_status ;;
+    doctor)   cmd_doctor ;;
+    upgrade)  cmd_upgrade ;;
+    version)  echo "ayf $AYF_VERSION" ;;
+    help|--help|-h) cmd_help ;;
+    *)        print_error "Unknown command: $cmd"; cmd_help; exit 1 ;;
+  esac
+}
+
+main "$@"

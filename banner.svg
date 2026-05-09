@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#0a0a1a" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="nodeGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="lineGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="2.5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <linearGradient id="line1" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.6"/>
+      <stop offset="50%" stop-color="#06b6d4" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.6"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1280" height="640" fill="#0a0a1a"/>
+
+  <!-- Subtle grid -->
+  <g opacity="0.04" stroke="#06b6d4" stroke-width="0.5">
+    <line x1="0" y1="0" x2="1280" y2="640"/>
+    <line x1="1280" y1="0" x2="0" y2="640"/>
+    <line x1="640" y1="0" x2="640" y2="640"/>
+    <line x1="0" y1="320" x2="1280" y2="320"/>
+    <circle cx="640" cy="320" r="200" fill="none"/>
+    <circle cx="640" cy="320" r="280" fill="none"/>
+    <circle cx="640" cy="320" r="360" fill="none"/>
+  </g>
+
+  <!-- Central glow -->
+  <ellipse cx="640" cy="320" rx="400" ry="300" fill="url(#glow)"/>
+
+  <!-- Connection lines between nodes (hexagonal pattern) -->
+  <g filter="url(#lineGlow)">
+    <!-- Outer ring connections -->
+    <line x1="640" y1="130" x2="805" y2="225" stroke="#06b6d4" stroke-width="1.2" opacity="0.4"/>
+    <line x1="805" y1="225" x2="805" y2="415" stroke="#06b6d4" stroke-width="1.2" opacity="0.4"/>
+    <line x1="805" y1="415" x2="640" y2="510" stroke="#06b6d4" stroke-width="1.2" opacity="0.4"/>
+    <line x1="640" y1="510" x2="475" y2="415" stroke="#06b6d4" stroke-width="1.2" opacity="0.4"/>
+    <line x1="475" y1="415" x2="475" y2="225" stroke="#06b6d4" stroke-width="1.2" opacity="0.4"/>
+    <line x1="475" y1="225" x2="640" y2="130" stroke="#06b6d4" stroke-width="1.2" opacity="0.4"/>
+    <!-- Cross connections -->
+    <line x1="640" y1="130" x2="640" y2="510" stroke="#06b6d4" stroke-width="0.6" opacity="0.15"/>
+    <line x1="475" y1="225" x2="805" y2="415" stroke="#06b6d4" stroke-width="0.6" opacity="0.15"/>
+    <line x1="805" y1="225" x2="475" y2="415" stroke="#06b6d4" stroke-width="0.6" opacity="0.15"/>
+    <!-- Inner connections to center -->
+    <line x1="640" y1="130" x2="640" y2="290" stroke="#06b6d4" stroke-width="0.8" opacity="0.2"/>
+    <line x1="805" y1="225" x2="640" y2="290" stroke="#06b6d4" stroke-width="0.8" opacity="0.2"/>
+    <line x1="805" y1="415" x2="640" y2="350" stroke="#06b6d4" stroke-width="0.8" opacity="0.2"/>
+    <line x1="640" y1="510" x2="640" y2="350" stroke="#06b6d4" stroke-width="0.8" opacity="0.2"/>
+    <line x1="475" y1="415" x2="640" y2="350" stroke="#06b6d4" stroke-width="0.8" opacity="0.2"/>
+    <line x1="475" y1="225" x2="640" y2="290" stroke="#06b6d4" stroke-width="0.8" opacity="0.2"/>
+  </g>
+
+  <!-- Nodes -->
+  <g filter="url(#nodeGlow)">
+    <!-- PLAN (top) -->
+    <rect x="596" y="110" width="88" height="36" rx="8" fill="#0a0a1a" stroke="#06b6d4" stroke-width="1.5" opacity="0.9"/>
+    <text x="640" y="134" text-anchor="middle" fill="#06b6d4" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" letter-spacing="2">PLAN</text>
+
+    <!-- BUILD (top-right) -->
+    <rect x="761" y="205" width="88" height="36" rx="8" fill="#0a0a1a" stroke="#06b6d4" stroke-width="1.5" opacity="0.9"/>
+    <text x="805" y="229" text-anchor="middle" fill="#06b6d4" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" letter-spacing="2">BUILD</text>
+
+    <!-- REVIEW (bottom-right) -->
+    <rect x="757" y="395" width="96" height="36" rx="8" fill="#0a0a1a" stroke="#06b6d4" stroke-width="1.5" opacity="0.9"/>
+    <text x="805" y="419" text-anchor="middle" fill="#06b6d4" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" letter-spacing="2">REVIEW</text>
+
+    <!-- RETRO (bottom) -->
+    <rect x="594" y="490" width="92" height="36" rx="8" fill="#0a0a1a" stroke="#06b6d4" stroke-width="1.5" opacity="0.9"/>
+    <text x="640" y="514" text-anchor="middle" fill="#06b6d4" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" letter-spacing="2">RETRO</text>
+
+    <!-- SHIP (bottom-left) -->
+    <rect x="431" y="395" width="88" height="36" rx="8" fill="#0a0a1a" stroke="#06b6d4" stroke-width="1.5" opacity="0.9"/>
+    <text x="475" y="419" text-anchor="middle" fill="#06b6d4" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" letter-spacing="2">SHIP</text>
+
+    <!-- QA (top-left) -->
+    <rect x="437" y="205" width="76" height="36" rx="8" fill="#0a0a1a" stroke="#06b6d4" stroke-width="1.5" opacity="0.9"/>
+    <text x="475" y="229" text-anchor="middle" fill="#06b6d4" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="600" letter-spacing="2">QA</text>
+  </g>
+
+  <!-- Small dots at connection intersections -->
+  <g fill="#06b6d4" opacity="0.5">
+    <circle cx="640" cy="290" r="3"/>
+    <circle cx="640" cy="350" r="3"/>
+  </g>
+
+  <!-- Title -->
+  <text x="640" y="310" text-anchor="middle" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="42" font-weight="700" letter-spacing="3">AY FRAMEWORK</text>
+  <text x="640" y="348" text-anchor="middle" fill="#94a3b8" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="400" letter-spacing="4">AGENT SWARM FOR CLAUDE CODE</text>
+
+  <!-- Bottom accent line -->
+  <rect x="540" y="370" width="200" height="1" fill="url(#line1)" opacity="0.4"/>
+
+  <!-- Corner accents -->
+  <g stroke="#06b6d4" stroke-width="1" opacity="0.15">
+    <line x1="30" y1="30" x2="80" y2="30"/>
+    <line x1="30" y1="30" x2="30" y2="80"/>
+    <line x1="1250" y1="30" x2="1200" y2="30"/>
+    <line x1="1250" y1="30" x2="1250" y2="80"/>
+    <line x1="30" y1="610" x2="80" y2="610"/>
+    <line x1="30" y1="610" x2="30" y2="560"/>
+    <line x1="1250" y1="610" x2="1200" y2="610"/>
+    <line x1="1250" y1="610" x2="1250" y2="560"/>
+  </g>
+
+  <!-- Version badge -->
+  <rect x="1150" y="595" width="60" height="20" rx="4" fill="none" stroke="#06b6d4" stroke-width="0.5" opacity="0.3"/>
+  <text x="1180" y="609" text-anchor="middle" fill="#06b6d4" font-family="system-ui, monospace" font-size="10" opacity="0.4">v1.0.0</text>
+</svg>

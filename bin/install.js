@@ -335,6 +335,24 @@ async function main() {
   // Run install
   const actions = install(targetRoot, runtime, installHooks);
 
+  // Install sheal
+  try {
+    const { execSync } = require("child_process");
+    const shealCheck = execSync("which sheal 2>/dev/null || where sheal 2>nul", { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] }).trim();
+    if (shealCheck) {
+      actions.push("sheal -- already installed");
+    }
+  } catch {
+    try {
+      const { execSync } = require("child_process");
+      print("  Installing sheal (session intelligence)...");
+      execSync("npm install -g sheal", { stdio: "pipe" });
+      actions.push("sheal -- installed globally");
+    } catch {
+      actions.push("sheal -- install manually: npm install -g sheal");
+    }
+  }
+
   // Print summary
   print("  ─────────────────────────────────────────────────────");
   print("  Installed:");
@@ -346,12 +364,11 @@ async function main() {
   print("  ─────────────────────────────────────────────────────");
   print("  Next steps:");
   print("");
-  print("  1. Create your first agent:  cp .claude/agents/_template.md .claude/agents/my-agent.md");
-  print("  2. Create your first task:   cp tasks/_template.md tasks/001-my-task.md");
-  print("  3. Update the board:         edit .ay/tracking/BOARD.md");
-  print("  4. Start a Claude session -- the framework loads automatically");
+  print("  1. Open your AI coding agent in this project");
+  print("  2. Say: \"I want to build [describe your project]\"");
+  print("  3. Run /go to start the autonomous build cycle");
   print("");
-  print("  Docs: https://github.com/AY-Automate/ay-framework");
+  print("  Docs: https://github.com/walidboulanouar/ay-framework");
   print("");
 }
 

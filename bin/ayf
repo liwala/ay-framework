@@ -437,6 +437,7 @@ cmd_help() {
   echo ""
   echo "  Commands:"
   echo "    init [name]              Install framework into current project"
+  echo "    scan                     Scan project: stack, tools, config, suggestions"
   echo "    add agent <name> <scope> Add a new agent definition"
   echo "    add skill <name>         Add a new skill pack"
   echo "    add task <num> <title>   Add a new task file"
@@ -475,6 +476,7 @@ main() {
         *)     print_error "Unknown: ayf add $sub"; echo "  Use: agent, skill, or task"; exit 1 ;;
       esac
       ;;
+    scan)     bash "$SCRIPT_DIR/ayf-scan" "$PROJECT_DIR" "${1:-human}" ;;
     status)   cmd_status ;;
     doctor)   cmd_doctor ;;
     upgrade)  cmd_upgrade ;;

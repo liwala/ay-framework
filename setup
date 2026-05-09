@@ -117,6 +117,16 @@ echo ""
 echo -e "  Installing to: ${BOLD}$TARGET_DIR${NC}"
 echo ""
 
+# ── Scan project first ─────────────────────────────────────────────────────
+
+SCAN_SCRIPT="$SCRIPT_DIR/bin/ayf-scan"
+if [[ -f "$SCAN_SCRIPT" ]]; then
+  bash "$SCAN_SCRIPT" "$PROJECT_DIR"
+  echo ""
+  echo -e "  ${BOLD}Installing framework...${NC}"
+  echo ""
+fi
+
 # Create directories
 mkdir -p "$TARGET_DIR/agents"
 mkdir -p "$TARGET_DIR/commands"
@@ -250,6 +260,22 @@ if [[ -f "$AYF_BIN" ]]; then
   if [[ -d "$HOME_DIR/.local/bin" ]] || mkdir -p "$HOME_DIR/.local/bin" 2>/dev/null; then
     ln -sf "$AYF_BIN" "$HOME_DIR/.local/bin/ayf" 2>/dev/null && ok "ayf CLI linked to ~/.local/bin/ayf" || true
   fi
+fi
+
+# ── Install sheal (session intelligence) ────────────────────────────────────
+
+if command -v npm &>/dev/null; then
+  if command -v sheal &>/dev/null; then
+    info "sheal already installed -- skipped"
+  else
+    info "Installing sheal (session intelligence)..."
+    npm install -g sheal 2>/dev/null && ok "sheal installed globally" || {
+      # Try without global if permissions fail
+      npm install sheal 2>/dev/null && ok "sheal installed locally" || warn "sheal install failed -- install manually: npm install -g sheal"
+    }
+  fi
+else
+  info "npm not found -- skip sheal install (optional: npm install -g sheal)"
 fi
 
 # ── Team mode ───────────────────────────────────────────────────────────────

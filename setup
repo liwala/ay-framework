@@ -262,6 +262,17 @@ if [[ -f "$AYF_BIN" ]]; then
   fi
 fi
 
+# ── Install opensrc (source code reader for agents) ─────────────────────────
+
+if command -v npm &>/dev/null; then
+  if command -v opensrc &>/dev/null; then
+    info "opensrc already installed -- skipped"
+  else
+    info "Installing opensrc (source code reader)..."
+    npm install -g opensrc 2>/dev/null && ok "opensrc installed" || warn "opensrc install failed -- install manually: npm install -g opensrc"
+  fi
+fi
+
 # ── Install sheal (session intelligence) ────────────────────────────────────
 
 if command -v npm &>/dev/null; then

@@ -335,6 +335,22 @@ async function main() {
   // Run install
   const actions = install(targetRoot, runtime, installHooks);
 
+  // Install opensrc (source code reader)
+  try {
+    const { execSync } = require("child_process");
+    execSync("which opensrc 2>/dev/null || where opensrc 2>nul", { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] });
+    actions.push("opensrc -- already installed");
+  } catch {
+    try {
+      const { execSync } = require("child_process");
+      print("  Installing opensrc (source code reader)...");
+      execSync("npm install -g opensrc", { stdio: "pipe" });
+      actions.push("opensrc -- installed globally");
+    } catch {
+      actions.push("opensrc -- install manually: npm install -g opensrc");
+    }
+  }
+
   // Install sheal
   try {
     const { execSync } = require("child_process");

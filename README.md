@@ -378,6 +378,55 @@ Both tools are complementary. You can use gstack's `/review` and `/qa` alongside
 
 <br/>
 
+## What AY Framework has that GSD doesn't
+
+[Get Shit Done](https://github.com/gsd-build/get-shit-done) (GSD) is a great collection of 66 commands across 15 runtimes. AY Framework takes a different approach -- fewer commands, deeper architecture.
+
+### Structured Build Lifecycle vs Command Library
+
+GSD gives you 66 individual commands (`/gsd-add-tests`, `/gsd-refactor`, `/gsd-debug`, etc.). Each runs independently. AY Framework gives you **one cycle** (`/go`) that chains planning, building, reviewing, testing, and learning into a single autonomous loop. The 13 commands exist to control that cycle, not to be used in isolation.
+
+### Multi-Agent Architecture vs Single-Agent Commands
+
+GSD commands run in one agent context. AY Framework creates **scoped agents** -- each owns specific directories, loads specific skills, and coordinates with other agents via file-based locks and handoffs. Two agents can work on different parts of the codebase simultaneously without conflicts.
+
+### Task Dependency Graph
+
+GSD has no task system. AY Framework manages **dependency-ordered tasks** with a pipeline board. Tasks have explicit dependencies, verification criteria, and unblock relationships. The framework knows task 06 can't start until tasks 02, 03, 04, and 05 are done.
+
+### Plan-Before-Build with Verification
+
+GSD commands execute immediately. AY Framework **plans first**: researches the task, gathers API docs, creates a plan folder with sequence, rules, tests, and schema files. Then verifies the plan across 8 dimensions before a single line of code is written. You approve the plan before build starts.
+
+### .ay/ Operational State
+
+GSD installs commands and that's it -- no persistent state between sessions. AY Framework maintains `.ay/` with tracking (BOARD, HANDOFFS, locks), plans, retros, tasks, learnings, and session snapshots. Context carries across sessions. Pick up exactly where you left off with `/resume`.
+
+### Data-Driven Retrospectives
+
+GSD has no retro system. AY Framework's `/retro` computes metrics from git history -- commits, files changed, test ratio, health score, blockers hit, deviations from plan. Outputs both JSON (for trend tracking) and markdown (for humans). Compares against previous retros to show improvement or regression.
+
+### Comparison Table
+
+| Feature | GSD | ay-framework |
+|:--------|:----|:-------------|
+| Commands | 66 individual commands | 13 lifecycle commands + /go cycle |
+| Architecture | Flat command library | 7-layer swarm (router > mode > agent > task > skill > tracking > state) |
+| Agent model | Single agent | Multi-agent with scoped ownership |
+| Task management | None | Dependency graph + pipeline board |
+| Planning | None (execute immediately) | Plan folder + 8-dimension verification |
+| Human gates | None | Plan approval + code review |
+| State persistence | None | .ay/ with tracking, plans, retros, learnings |
+| Session handoff | None | /pause + /resume with full context |
+| Coordination | None | Locks + HANDOFFS + BOARD |
+| Retro | None | Git-based metrics, JSON trends |
+| First contact | Lists commands | Analyzes codebase, generates agents + tasks |
+| Runtime support | 15 runtimes | Claude Code (focused, deep integration) |
+
+GSD wins on breadth (15 runtimes, 66 commands). AY Framework wins on depth (structured lifecycle, multi-agent coordination, persistent state). Different tools for different needs.
+
+<br/>
+
 ## Requirements
 
 - **Claude Code** (any version)

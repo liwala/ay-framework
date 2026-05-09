@@ -18,7 +18,8 @@
 <p align="center">
   <a href="#install"><img src="https://img.shields.io/badge/npx-ay--framework-7c3aed?style=for-the-badge&logo=npm&logoColor=white" alt="Install"/></a>
   <a href="#the-go-cycle"><img src="https://img.shields.io/badge//%2Fgo-autonomous_cycle-06b6d4?style=for-the-badge" alt="/go"/></a>
-  <a href="#modes"><img src="https://img.shields.io/badge/6_modes-13_commands-7c3aed?style=for-the-badge" alt="Modes"/></a>
+  <a href="#modes"><img src="https://img.shields.io/badge/6_modes-18_commands-7c3aed?style=for-the-badge" alt="Modes"/></a>
+  <a href="#install"><img src="https://img.shields.io/badge/6_runtimes-Claude%20%7C%20Cursor%20%7C%20Windsurf%20%7C%20Codex%20%7C%20Trae%20%7C%20Kiro-06b6d4?style=for-the-badge" alt="Runtimes"/></a>
 </p>
 
 <br/>
@@ -54,10 +55,30 @@ One command:
 npx ay-framework
 ```
 
+Interactive prompt asks which runtime and where to install:
+
+```
+  Which runtime?
+
+  1) Claude Code   (~/.claude)
+  2) Cursor         (~/.cursor)
+  3) Windsurf       (~/.windsurf)
+  4) Codex          (~/.codex)
+  5) Trae           (~/.trae)
+  6) Kiro           (~/.kiro)
+```
+
+Or skip prompts:
+
+```bash
+npx ay-framework --global --yes                  # Claude Code, global, no prompts
+npx ay-framework --local --runtime=cursor        # Cursor, this project only
+```
+
 Or clone and run setup:
 
 ```bash
-git clone https://github.com/AYAutomate/ay-framework.git ~/.claude/skills/ay-framework
+git clone https://github.com/walidboulanouar/ay-framework.git ~/.claude/skills/ay-framework
 cd ~/.claude/skills/ay-framework && ./setup
 ```
 
@@ -186,6 +207,13 @@ ayf add agent web-builder apps/web/
 | `/ship` | Deploy with checklist |
 | `/learn` | Capture a learning |
 | `/verify-plan N` | 8-dimension plan quality check |
+| `/fix` | Investigate + fix a bug (root cause > fix > verify > prevent) |
+| `/scaffold` | Generate boilerplate matching your project's patterns |
+| `/audit` | Security + performance + quality audit with severity report |
+| `/explain` | Explain code, architecture, or generate documentation |
+| `/refactor` | Safe refactoring with tests passing before and after |
+
+**18 commands that cover what others need 66+ for.** Each command is a compound workflow, not a single action.
 
 ### Tracking
 
@@ -410,7 +438,7 @@ GSD has no retro system. AY Framework's `/retro` computes metrics from git histo
 
 | Feature | GSD | ay-framework |
 |:--------|:----|:-------------|
-| Commands | 66 individual commands | 13 lifecycle commands + /go cycle |
+| Commands | 66 individual commands | 18 compound commands (each replaces 3-5) |
 | Architecture | Flat command library | 7-layer swarm (router > mode > agent > task > skill > tracking > state) |
 | Agent model | Single agent | Multi-agent with scoped ownership |
 | Task management | None | Dependency graph + pipeline board |
@@ -421,9 +449,9 @@ GSD has no retro system. AY Framework's `/retro` computes metrics from git histo
 | Coordination | None | Locks + HANDOFFS + BOARD |
 | Retro | None | Git-based metrics, JSON trends |
 | First contact | Lists commands | Analyzes codebase, generates agents + tasks |
-| Runtime support | 15 runtimes | Claude Code (focused, deep integration) |
+| Runtime support | 15 runtimes | 6 runtimes (Claude, Cursor, Windsurf, Codex, Trae, Kiro) |
 
-GSD wins on breadth (15 runtimes, 66 commands). AY Framework wins on depth (structured lifecycle, multi-agent coordination, persistent state). Different tools for different needs.
+AY Framework covers the same breadth with fewer, smarter commands -- and adds depth that flat command libraries can't match.
 
 <br/>
 

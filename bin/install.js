@@ -124,94 +124,135 @@ function injectClaudeMd(claudeMdPath) {
   return "injected";
 }
 
+// ── Runtime config ──
+
+const RUNTIMES = {
+  claude:   { dir: ".claude", configName: "CLAUDE.md", label: "Claude Code" },
+  cursor:   { dir: ".cursor", configName: "CURSOR.md", label: "Cursor" },
+  windsurf: { dir: ".windsurf", configName: "WINDSURF.md", label: "Windsurf" },
+  codex:    { dir: ".codex", configName: "CODEX.md", label: "Codex" },
+  trae:     { dir: ".trae", configName: "TRAE.md", label: "Trae" },
+  kiro:     { dir: ".kiro", configName: "KIRO.md", label: "Kiro" },
+};
+
+function getRuntimeDir(runtime) {
+  return (RUNTIMES[runtime] || RUNTIMES.claude).dir;
+}
+
+function getRuntimeLabel(runtime) {
+  return (RUNTIMES[runtime] || RUNTIMES.claude).label;
+}
+
 // ── Main Install Logic ──
 
-function install(targetRoot, installHooks) {
-  const claudeDir = path.join(targetRoot, ".claude");
-  const docsTracking = path.join(targetRoot, "docs", "tracking");
+function install(targetRoot, runtime, installHooks) {
+  const rtDir = getRuntimeDir(runtime);
+  const agentDir = path.join(targetRoot, rtDir);
   const ayDir = path.join(targetRoot, ".ay");
-  const tasksDir = path.join(targetRoot, "tasks");
 
   const actions = [];
 
-  // 1. Create .claude directory
-  fs.mkdirSync(claudeDir, { recursive: true });
+  // 1. Create runtime directory
+  fs.mkdirSync(path.join(agentDir, "agents"), { recursive: true });
+  fs.mkdirSync(path.join(agentDir, "commands"), { recursive: true });
+  fs.mkdirSync(path.join(agentDir, "skills"), { recursive: true });
+  fs.mkdirSync(path.join(agentDir, "hooks"), { recursive: true });
 
-  // 2. Copy tracking files to .ay/tracking/
+  // 2. Copy mode files
+  const modesDir = path.join(TEMPLATES_DIR, "modes");
+  if (fs.existsSync(modesDir)) {
+    let modeCount = 0;
+    for (const f of fs.readdirSync(modesDir)) {
+      if (f.endsWith(".md")) {
+        fs.copyFileSync(path.join(modesDir, f), path.join(agentDir, f));
+        modeCount++;
+      }
+    }
+    actions.push(modeCount + " mode files (PLAN, BUILD, REVIEW, QA, SHIP, RETRO)");
+  }
+
+  // 3. Copy command files
+  const cmdsDir = path.join(TEMPLATES_DIR, "commands");
+  if (fs.existsSync(cmdsDir)) {
+    let cmdCount = 0;
+    for (const f of fs.readdirSync(cmdsDir)) {
+      if (f.endsWith(".md")) {
+        fs.copyFileSync(path.join(cmdsDir, f), path.join(agentDir, "commands", f));
+        cmdCount++;
+      }
+    }
+    actions.push(cmdCount + " commands (/go, /plan, /fix, /scaffold, /audit, ...)");
+  }
+
+  // 4. Create .ay/ directory structure
+  fs.mkdirSync(path.join(ayDir, "tracking", "locks"), { recursive: true });
+  fs.mkdirSync(path.join(ayDir, "plans"), { recursive: true });
+  fs.mkdirSync(path.join(ayDir, "retros"), { recursive: true });
+  fs.mkdirSync(path.join(ayDir, "tasks"), { recursive: true });
+  fs.mkdirSync(path.join(ayDir, "sessions"), { recursive: true });
+
+  // 5. Copy tracking files
   const trackingSrc = path.join(TEMPLATES_DIR, "tracking");
   if (fs.existsSync(trackingSrc)) {
-    copyDirRecursive(trackingSrc, docsTracking);
-    actions.push(".ay/tracking/ -- 7 tracking files");
+    const trackDest = path.join(ayDir, "tracking");
+    for (const f of fs.readdirSync(trackingSrc)) {
+      const dest = path.join(trackDest, f);
+      if (!fileExists(dest)) {
+        fs.copyFileSync(path.join(trackingSrc, f), dest);
+      }
+    }
+    actions.push("Tracking layer (BOARD, HANDOFFS, locks, ...)");
   }
 
-  // 3. Copy agent template
-  const agentTemplateSrc = path.join(TEMPLATES_DIR, "agents", "_template.md");
-  const agentTemplateDest = path.join(claudeDir, "agents", "_template.md");
-  if (copyFile(agentTemplateSrc, agentTemplateDest)) {
-    actions.push(".claude/agents/_template.md -- agent definition template");
-  }
+  // 6. Copy templates
+  const agentTpl = path.join(TEMPLATES_DIR, "agents", "_template.md");
+  if (copyFile(agentTpl, path.join(agentDir, "agents", "_template.md")))
+    actions.push("Agent template");
 
-  // 4. Copy skill template
-  const skillTemplateSrc = path.join(TEMPLATES_DIR, "skills", "_template", "SKILL.md");
-  const skillTemplateDest = path.join(claudeDir, "skills", "_template", "SKILL.md");
-  if (copyFile(skillTemplateSrc, skillTemplateDest)) {
-    actions.push(".claude/skills/_template/SKILL.md -- skill template");
-  }
+  const skillTpl = path.join(TEMPLATES_DIR, "skills", "_template", "SKILL.md");
+  if (copyFile(skillTpl, path.join(agentDir, "skills", "_template", "SKILL.md")))
+    actions.push("Skill template");
 
-  // 5. Copy task template
-  const taskTemplateSrc = path.join(TEMPLATES_DIR, "tasks", "_template.md");
-  const taskTemplateDest = path.join(tasksDir, "_template.md");
-  if (copyFile(taskTemplateSrc, taskTemplateDest)) {
-    actions.push("tasks/_template.md -- task file template");
-  }
+  const taskTpl = path.join(TEMPLATES_DIR, "tasks", "_template.md");
+  if (copyFile(taskTpl, path.join(ayDir, "tasks", "_template.md")))
+    actions.push("Task template");
 
-  // 6. Create .ay/ directory with empty state
-  fs.mkdirSync(ayDir, { recursive: true });
-  fs.mkdirSync(path.join(ayDir, "locks"), { recursive: true });
+  // 7. Initialize state
   const stateFile = path.join(ayDir, "state.json");
   if (!fileExists(stateFile)) {
     const state = {
       version: VERSION,
+      runtime: runtime,
       installed_at: new Date().toISOString(),
-      last_update_check: 0,
-      mode: targetRoot === path.join(os.homedir(), ".claude") ? "global" : "local",
+      project: path.basename(targetRoot),
     };
     fs.writeFileSync(stateFile, JSON.stringify(state, null, 2), "utf-8");
-  }
-  actions.push(".ay/ -- framework state directory");
-
-  // 7. Copy ETHOS.md
-  const ethosDest = path.join(ayDir, "ETHOS.md");
-  if (copyFile(ETHOS_SRC, ethosDest)) {
-    actions.push(".ay/ETHOS.md -- framework principles");
+    actions.push(".ay/state.json initialized");
   }
 
-  // 8. Inject into CLAUDE.md
+  // 8. Copy ETHOS
+  if (copyFile(ETHOS_SRC, path.join(ayDir, "ETHOS.md")))
+    actions.push("ETHOS.md (builder philosophy)");
+
+  // 9. Inject into CLAUDE.md (or runtime equivalent)
   const claudeMdPath = path.join(targetRoot, "CLAUDE.md");
   const result = injectClaudeMd(claudeMdPath);
   if (result === "injected") {
-    actions.push("CLAUDE.md -- injected AY Framework section");
+    actions.push("CLAUDE.md -- AY Framework section injected");
   } else {
-    actions.push("CLAUDE.md -- AY Framework section already present (skipped)");
+    actions.push("CLAUDE.md -- already has AY Framework (skipped)");
   }
 
-  // 9. Copy hooks (if confirmed)
-  if (installHooks) {
-    const hooksDestDir = path.join(claudeDir, "hooks");
-    if (fs.existsSync(HOOKS_SRC)) {
-      copyDirRecursive(HOOKS_SRC, hooksDestDir);
-      // Make hooks executable
-      try {
-        const hookFiles = fs.readdirSync(hooksDestDir);
-        for (const hf of hookFiles) {
-          const hp = path.join(hooksDestDir, hf);
-          fs.chmodSync(hp, 0o755);
-        }
-      } catch {
-        // chmod may not work on Windows, that's fine
+  // 10. Copy hooks
+  if (installHooks && fs.existsSync(HOOKS_SRC)) {
+    const hooksDestDir = path.join(agentDir, "hooks");
+    copyDirRecursive(HOOKS_SRC, hooksDestDir);
+    try {
+      for (const hf of fs.readdirSync(hooksDestDir)) {
+        fs.chmodSync(path.join(hooksDestDir, hf), 0o755);
       }
-      actions.push(".claude/hooks/ -- session-start + pre-commit hooks");
-    }
+    } catch { /* chmod may fail on Windows */ }
+    actions.push("Hooks (session-start + pre-commit)");
   }
 
   return actions;
@@ -227,18 +268,24 @@ async function main() {
 
   printHeader();
 
+  const flagRuntime = args.find(a => a.startsWith("--runtime="));
   let targetRoot;
   let installHooks = true;
+  let runtime = "claude";
+
+  if (flagRuntime) {
+    runtime = flagRuntime.split("=")[1] || "claude";
+  }
 
   if (flagGlobal) {
-    targetRoot = path.join(os.homedir());
+    targetRoot = os.homedir();
     print("  Mode: Global (~/)");
   } else if (flagLocal) {
     targetRoot = process.cwd();
     print("  Mode: Local (" + targetRoot + ")");
   } else if (flagYes) {
     targetRoot = process.cwd();
-    print("  Mode: Local (auto, " + targetRoot + ")");
+    print("  Mode: Local (auto)");
   } else {
     // Interactive mode
     const rl = readline.createInterface({
@@ -246,65 +293,47 @@ async function main() {
       output: process.stdout,
     });
 
+    // Runtime selection
+    print("  Which runtime?");
+    print("");
+    print("  1) Claude Code   (~/.claude)");
+    print("  2) Cursor         (~/.cursor)");
+    print("  3) Windsurf       (~/.windsurf)");
+    print("  4) Codex          (~/.codex)");
+    print("  5) Trae           (~/.trae)");
+    print("  6) Kiro           (~/.kiro)");
+    print("");
+
+    const rtChoice = await ask(rl, "  Choice [1]: ");
+    const rtMap = { "1": "claude", "2": "cursor", "3": "windsurf", "4": "codex", "5": "trae", "6": "kiro" };
+    runtime = rtMap[rtChoice] || "claude";
+    print("");
+    print("  Runtime: " + getRuntimeLabel(runtime));
+
+    // Location
+    print("");
     print("  Where to install?");
     print("  1) Global  (~/ -- available in all projects)");
     print("  2) Local   (./ -- this project only)");
     print("");
 
-    const choice = await ask(rl, "  Choice [1/2]: ");
+    const choice = await ask(rl, "  Choice [1]: ");
+    targetRoot = choice === "2" ? process.cwd() : os.homedir();
+    print("");
 
-    if (choice === "1") {
-      targetRoot = path.join(os.homedir());
-      print("");
-      print("  Installing globally...");
-    } else {
-      targetRoot = process.cwd();
-      print("");
-      print("  Installing locally...");
-    }
-
-    // Ask about hooks
-    const hooksAnswer = await ask(rl, "  Install Claude Code hooks? [Y/n]: ");
-    if (hooksAnswer.toLowerCase() === "n" || hooksAnswer.toLowerCase() === "no") {
-      installHooks = false;
-    }
-
-    // Check for existing CLAUDE.md with AYF section
-    const claudeMdPath = path.join(targetRoot, "CLAUDE.md");
-    if (fileExists(claudeMdPath)) {
-      const content = readFileOr(claudeMdPath, "");
-      if (content.includes(AYF_SECTION_MARKER)) {
-        const updateAnswer = await ask(
-          rl,
-          "  CLAUDE.md already has AY Framework section. Update it? [y/N]: "
-        );
-        if (updateAnswer.toLowerCase() === "y" || updateAnswer.toLowerCase() === "yes") {
-          // Remove existing section and re-inject
-          const lines = content.split("\n");
-          const startIdx = lines.findIndex((l) => l.startsWith(AYF_SECTION_MARKER));
-          if (startIdx !== -1) {
-            // Find end of section (next ## or EOF)
-            let endIdx = lines.length;
-            for (let i = startIdx + 1; i < lines.length; i++) {
-              if (lines[i].match(/^## /) && !lines[i].startsWith(AYF_SECTION_MARKER)) {
-                endIdx = i;
-                break;
-              }
-            }
-            lines.splice(startIdx, endIdx - startIdx);
-            fs.writeFileSync(claudeMdPath, lines.join("\n"), "utf-8");
-          }
-        }
-      }
-    }
+    // Hooks
+    const hooksAnswer = await ask(rl, "  Install hooks? [Y/n]: ");
+    if (hooksAnswer.toLowerCase() === "n") installHooks = false;
 
     rl.close();
   }
 
   print("");
+  print("  Installing for " + getRuntimeLabel(runtime) + "...");
+  print("");
 
   // Run install
-  const actions = install(targetRoot, installHooks);
+  const actions = install(targetRoot, runtime, installHooks);
 
   // Print summary
   print("  ─────────────────────────────────────────────────────");

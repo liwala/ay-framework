@@ -27,7 +27,16 @@ This is the core command. It runs the complete task lifecycle from picking a tas
    - No unresolved blockers
    - Dependencies already DONE
    - If multiple equal candidates, pick the one with the most downstream dependents
-5. Present the selected task to the human. If no READY tasks exist, say so and stop.
+5. **Check BOARD state before proceeding:**
+   - **If BOARD has READY or IN PROGRESS tasks:** present the selected task to the human and continue to Phase 2.
+   - **If BOARD has no tasks at all (fresh project):** auto-run the First Contact Protocol:
+     - Analyze the codebase silently: read `package.json`, `README.md`, git log, and top-level directory structure
+     - Present analysis and agent recommendations to the human
+     - Wait for human confirmation before creating any tasks or files
+     - Do NOT proceed to Phase 2 until the human approves the First Contact output
+   - **If tasks exist but all are DONE or BACKLOG:** tell the human:
+     > "All tasks are either done or backlogged. Add new tasks with `/task-new` or describe what you want to build next."
+     Then stop. Do not error out.
 
 ## Phase 2: LOCK
 

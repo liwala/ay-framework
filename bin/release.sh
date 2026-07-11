@@ -76,6 +76,24 @@ fi
 
 info "New version     : $NEW_VERSION"
 
+TAG="v$NEW_VERSION"
+
+# ── dry-run exit (no file changes made) ──────────────────────────────────────
+
+if [[ "${DRY_RUN:-}" == "1" ]]; then
+  echo ""
+  echo "[DRY RUN] Would execute:"
+  echo "  printf '$NEW_VERSION' > VERSION"
+  echo "  node -e '...bump package.json to $NEW_VERSION...'"
+  echo "  git add VERSION package.json && git commit -m 'chore: release v$NEW_VERSION'"
+  echo "  git tag -a $TAG -m 'Release $TAG'"
+  echo "  git push origin $CURRENT_BRANCH && git push origin $TAG"
+  echo "  npm publish --access public"
+  echo ""
+  echo "No changes made."
+  exit 0
+fi
+
 # Confirm unless CI / non-interactive
 if [[ -t 0 && "${CI:-}" != "true" ]]; then
   read -r -p "  Proceed? [y/N] " CONFIRM
@@ -88,29 +106,12 @@ info "Bumping VERSION file..."
 printf '%s\n' "$NEW_VERSION" > "$VERSION_FILE"
 
 info "Bumping package.json..."
-# Use node so we don't need jq
 node -e "
 const fs = require('fs');
 const pkg = JSON.parse(fs.readFileSync('$PACKAGE_JSON', 'utf8'));
 pkg.version = '$NEW_VERSION';
 fs.writeFileSync('$PACKAGE_JSON', JSON.stringify(pkg, null, 2) + '\n');
 "
-
-# ── dry-run exit (before any git writes) ─────────────────────────────────────
-
-TAG="v$NEW_VERSION"
-
-if [[ "${DRY_RUN:-}" == "1" ]]; then
-  echo ""
-  echo "[DRY RUN] Would execute:"
-  echo "  git add VERSION package.json && git commit -m 'chore: release v$NEW_VERSION'"
-  echo "  git tag -a $TAG -m 'Release $TAG'"
-  echo "  git push origin $CURRENT_BRANCH && git push origin $TAG"
-  echo "  npm publish --access public"
-  echo ""
-  echo "No changes made."
-  exit 0
-fi
 
 # ── commit + tag ──────────────────────────────────────────────────────────────
 

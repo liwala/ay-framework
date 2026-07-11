@@ -23,7 +23,7 @@ The human specifies which task to plan by number or title. If not specified, ask
 
 ## Step 1: Gather Context
 
-1. Read the task file at `docs/tasks/task-{N}.md`. Extract:
+1. Read the task file at `.ay/tasks/task-{N}.md`. Extract:
    - Requirements (every MUST/SHOULD/MAY)
    - Acceptance criteria
    - Dependencies on other tasks
@@ -32,8 +32,8 @@ The human specifies which task to plan by number or title. If not specified, ask
    - Scope (which files/directories this agent owns)
    - Skills available
    - Constraints
-3. Read `docs/HANDOFFS.md` for prior learnings relevant to this task.
-4. Read `docs/DECISIONS.md` for architectural constraints that apply.
+3. Read `.ay/tracking/HANDOFFS.md` for prior learnings relevant to this task.
+4. Read `.ay/tracking/DECISIONS.md` for architectural constraints that apply.
 5. Scan the codebase for:
    - Existing patterns this task should follow
    - Files that will be affected

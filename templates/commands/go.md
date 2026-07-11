@@ -20,7 +20,7 @@ This is the core command. It runs the complete task lifecycle from picking a tas
 ## Phase 1: OBSERVE
 
 1. Check for paused sessions in `.ay/sessions/pause-*.md`. If one exists, ask: "Found paused session from {timestamp}. Resume it or start fresh?"
-2. Read `docs/BOARD.md` to see all tasks and their statuses.
+2. Read `.ay/tracking/BOARD.md` to see all tasks and their statuses.
 3. Check `.ay/tracking/locks/` for any active lock files. Locked tasks are off-limits.
 4. Pick the best READY task using this priority:
    - Highest priority first (P0 > P1 > P2 > P3)
@@ -38,15 +38,15 @@ This is the core command. It runs the complete task lifecycle from picking a tas
    started: {ISO timestamp}
    session: {session-id}
    ```
-2. Update `docs/BOARD.md`: move task status from READY to IN PROGRESS.
+2. Update `.ay/tracking/BOARD.md`: move task status from READY to IN PROGRESS.
 
 ## Phase 3: PLAN
 
-1. Read the task file at `docs/tasks/task-{N}.md`.
+1. Read the task file at `.ay/tasks/task-{N}.md`.
 2. Read the agent definition if one is assigned.
 3. Read relevant skills referenced by the task.
-4. Read `docs/HANDOFFS.md` for prior learnings.
-5. Read `docs/DECISIONS.md` for architectural constraints.
+4. Read `.ay/tracking/HANDOFFS.md` for prior learnings.
+5. Read `.ay/tracking/DECISIONS.md` for architectural constraints.
 6. Check what already exists in the codebase (files, patterns, conventions).
 7. If the task references external APIs or libraries, fetch real documentation via MCP or web search. Never guess API shapes.
 8. Create the plan folder `.ay/plans/task-{N}/` with these files:
@@ -156,20 +156,54 @@ Fix all Critical issues. Fix Quality issues that take < 2 minutes. Note remainin
 
 Run the full build + typecheck + test suite after fixes.
 
-## Phase 8: HUMAN REVIEW GATE
+## Phase 8: HUMAN REVIEW (automated review loop)
 
-Present the completed work:
-- Summary of what was built
-- Files changed (with line counts)
-- Tests passing/failing
-- Any deviations from plan (from diff-from-plan.md)
-- Any Quality issues noted but not fixed
-- Any risks
+### 6a. Agent self-test
 
-Wait for response:
-- **"ship"** -- Proceed to TEST and FINALIZE.
-- **"fix X"** -- Make the requested fixes, re-run self-review, re-present.
-- **"redo"** -- Discard changes, return to PLAN phase.
+Run /self-test {N}:
+- Uses ayb to walk every use case in `.ay/plans/task-{N}/tests.md`
+- If ayb unavailable (ayb ping fails), skip to 6c with note
+- Writes `.ay/reviews/task-{N}/agent-findings.json`
+
+### 6b. Generate review pack
+
+Run /review-pack {N}:
+- Reads agent-findings.json + tests.md
+- Generates `.ay/reviews/task-{N}/review-pack.html` with inline base64 screenshots
+- Starts ayf-server if available:
+    ```
+    python3 bin/ayf-server.py --task {N} --port 3847 &
+    sleep 1
+    ```
+- Opens in browser:
+    ```
+    open http://localhost:3847/task-{N}   # macOS
+    xdg-open http://localhost:3847/task-{N}   # Linux
+    ```
+  Falls back to: tell human to open `.ay/reviews/task-{N}/review-pack.html`
+
+### 6c. Notify human
+
+Use PushNotification:
+  title: "Task #{N} ready for review"
+  body: "http://localhost:3847/task-{N}"
+
+Also print:
+  ```
+  Review pack ready: http://localhost:3847/task-{N}
+  Direct file: .ay/reviews/task-{N}/review-pack.html
+  ```
+
+### 6d. Wait for feedback
+
+If ayf-server running: poll `.ay/reviews/task-{N}/human-review-round-1.json` every 30s (max 10 min)
+If no server: wait for human to paste the "Copy Prompt" output
+
+### 6e. Process feedback
+
+- All PASS or human wrote "approved": proceed to TEST phase
+- Any FAIL: fix the failures, re-run /self-test {N}, re-run /review-pack {N} (round 2)
+- Max 3 rounds, then stop and ask human how to proceed
 
 ## Phase 9: TEST
 
@@ -181,15 +215,15 @@ Wait for response:
 ## Phase 10: LEARN
 
 1. Update `.ay/plans/task-{N}/diff-from-plan.md` with final deviations.
-2. Extract gotchas and write them to `docs/HANDOFFS.md` under the relevant section.
+2. Extract gotchas and write them to `.ay/tracking/HANDOFFS.md` under the relevant section.
 3. If any learnings apply broadly, add them to `.ay/learnings.jsonl`.
 
 ## Phase 11: FINALIZE
 
 1. Delete lock file `.ay/tracking/locks/task-{N}.lock`.
-2. Update `docs/BOARD.md`: move task to DONE with completion timestamp.
+2. Update `.ay/tracking/BOARD.md`: move task to DONE with completion timestamp.
 3. Check if completing this task unblocks other tasks. Move any BLOCKED tasks to READY if all their dependencies are now DONE.
-4. Append entry to `docs/AGENTS-LOG.md`:
+4. Append entry to `.ay/tracking/AGENTS-LOG.md`:
    ```
    ## Task {N}: {title}
    - Agent: {agent}
@@ -199,7 +233,7 @@ Wait for response:
    - Deviations: {count}
    - Learnings: {count}
    ```
-5. Append entry to `docs/CHANGELOG.md` under the current version/date.
+5. Append entry to `.ay/tracking/CHANGELOG.md` under the current version/date.
 
 ## Phase 12: NEXT
 

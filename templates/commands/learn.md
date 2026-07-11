@@ -56,9 +56,9 @@ Append one JSON line:
 
 Check if this learning is relevant to any existing project files:
 
-1. **HANDOFFS.md** -- If the learning is a gotcha or convention that future agents need to know, append it to the relevant section in `docs/HANDOFFS.md`.
+1. **HANDOFFS.md** -- If the learning is a gotcha or convention that future agents need to know, append it to the relevant section in `.ay/tracking/HANDOFFS.md`.
 2. **Skill files** -- If the learning relates to a specific skill or agent, consider noting it in that agent's or skill's documentation.
-3. **DECISIONS.md** -- If the learning reveals an architectural constraint or convention, suggest adding it to `docs/DECISIONS.md`.
+3. **DECISIONS.md** -- If the learning reveals an architectural constraint or convention, suggest adding it to `.ay/tracking/DECISIONS.md`.
 
 Ask the human before writing to any file other than `learnings.jsonl`: "This seems relevant to {HANDOFFS/DECISIONS/skill}. Add it there too?"
 

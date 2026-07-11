@@ -140,7 +140,7 @@ An agent in REVIEW mode does not write new code. No mixing.
 | /task-status | Show all tasks with progress + blockers |
 | /pipeline-view | ASCII kanban board |
 | /pause | Save work state for session handoff |
-| /resume | Continue from paused session |
+| /continue | Continue from paused session |
 | /review | Code review mode (fix-first) |
 | /qa | Run tests (diff-aware) |
 | /ship | Deploy with checklist |

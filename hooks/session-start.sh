@@ -50,6 +50,29 @@ fi
 
 echo "[AY Framework] Found at $AYF_DIR"
 
+# Step 1b: Stale lock detection
+LOCK_DIR="$AYF_DIR/tracking/locks"
+CURRENT_TIME=$(date +%s 2>/dev/null || echo "0")
+for lockfile in "$LOCK_DIR"/*.lock 2>/dev/null; do
+  if [ -f "$lockfile" ]; then
+    LOCK_STARTED=$(grep "^started:" "$lockfile" 2>/dev/null | head -1 | sed 's/started: //')
+    LOCK_TASK=$(grep "^task:" "$lockfile" 2>/dev/null | head -1 | sed 's/task: //')
+
+    # Convert ISO timestamp to epoch if possible
+    if command -v date >/dev/null 2>&1 && [ -n "$LOCK_STARTED" ]; then
+      LOCK_TIME=$(date -d "$LOCK_STARTED" +%s 2>/dev/null || date -j -f "%Y-%m-%dT%H:%M:%S" "${LOCK_STARTED%%.*}" +%s 2>/dev/null || echo "0")
+      ELAPSED=$(( CURRENT_TIME - LOCK_TIME ))
+
+      if [ "$ELAPSED" -gt 7200 ]; then  # 2 hours
+        echo "[AY Framework] WARNING: Stale lock detected for task ${LOCK_TASK:-unknown}"
+        echo "[AY Framework]   Locked since: $LOCK_STARTED (${ELAPSED}s ago)"
+        echo "[AY Framework]   If the previous session crashed, clean up with:"
+        echo "[AY Framework]   rm $lockfile"
+      fi
+    fi
+  fi
+done
+
 # Step 2: Load state.json if it exists
 STATE_FILE="$AYF_DIR/state.json"
 if [ -f "$STATE_FILE" ]; then

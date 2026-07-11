@@ -191,7 +191,16 @@ function install(targetRoot, runtime, installHooks) {
   fs.mkdirSync(path.join(ayDir, "tasks"), { recursive: true });
   fs.mkdirSync(path.join(ayDir, "sessions"), { recursive: true });
 
-  // 5. Copy tracking files
+  // 5. Update .gitignore to exclude .ay/ operational state
+  const gitignorePath = path.join(targetRoot, ".gitignore");
+  let gitignoreContent = readFileOr(gitignorePath, "");
+  if (!gitignoreContent.includes(".ay/")) {
+    const gitignoreEntry = "\n# AY Framework operational state\n.ay/\n.claude/worktrees/\n";
+    fs.writeFileSync(gitignorePath, gitignoreContent + gitignoreEntry, "utf-8");
+    actions.push(".gitignore updated (added .ay/ exclusion)");
+  }
+
+  // 7. Copy tracking files
   const trackingSrc = path.join(TEMPLATES_DIR, "tracking");
   if (fs.existsSync(trackingSrc)) {
     const trackDest = path.join(ayDir, "tracking");
@@ -204,7 +213,7 @@ function install(targetRoot, runtime, installHooks) {
     actions.push("Tracking layer (BOARD, HANDOFFS, locks, ...)");
   }
 
-  // 6. Copy templates
+  // 8. Copy templates
   const agentTpl = path.join(TEMPLATES_DIR, "agents", "_template.md");
   if (copyFile(agentTpl, path.join(agentDir, "agents", "_template.md")))
     actions.push("Agent template");
@@ -217,7 +226,7 @@ function install(targetRoot, runtime, installHooks) {
   if (copyFile(taskTpl, path.join(ayDir, "tasks", "_template.md")))
     actions.push("Task template");
 
-  // 7. Initialize state
+  // 9. Initialize state
   const stateFile = path.join(ayDir, "state.json");
   if (!fileExists(stateFile)) {
     const state = {
@@ -230,11 +239,11 @@ function install(targetRoot, runtime, installHooks) {
     actions.push(".ay/state.json initialized");
   }
 
-  // 8. Copy ETHOS
+  // 10. Copy ETHOS
   if (copyFile(ETHOS_SRC, path.join(ayDir, "ETHOS.md")))
     actions.push("ETHOS.md (builder philosophy)");
 
-  // 9. Inject into CLAUDE.md (or runtime equivalent)
+  // 11. Inject into CLAUDE.md (or runtime equivalent)
   const claudeMdPath = path.join(targetRoot, "CLAUDE.md");
   const result = injectClaudeMd(claudeMdPath);
   if (result === "injected") {
@@ -243,7 +252,7 @@ function install(targetRoot, runtime, installHooks) {
     actions.push("CLAUDE.md -- already has AY Framework (skipped)");
   }
 
-  // 10. Copy hooks
+  // 12. Copy hooks
   if (installHooks && fs.existsSync(HOOKS_SRC)) {
     const hooksDestDir = path.join(agentDir, "hooks");
     copyDirRecursive(HOOKS_SRC, hooksDestDir);

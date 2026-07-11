@@ -20,8 +20,8 @@ Execute the full deployment pipeline: pre-flight checks, deploy, verify, monitor
 ## Step 1: Load Ship Context
 
 1. Read `docs/CLAUDE-SHIP.md` if it exists for project-specific deployment rules, environments, and commands.
-2. Read `docs/CHANGELOG.md` to understand what is being shipped.
-3. Check `docs/BOARD.md` for any IN PROGRESS tasks (warn if shipping with incomplete work).
+2. Read `.ay/tracking/CHANGELOG.md` to understand what is being shipped.
+3. Check `.ay/tracking/BOARD.md` for any IN PROGRESS tasks (warn if shipping with incomplete work).
 4. Check `.ay/tracking/locks/` for active locks (warn if any exist).
 
 ## Step 2: Pre-Deploy Checklist
@@ -121,8 +121,8 @@ Rollback command: {command or "see CLAUDE-SHIP.md"}
 ## Step 6: Finalize
 
 If deployment succeeded:
-1. Update `docs/CHANGELOG.md` with deployment timestamp and environment.
-2. Log to `docs/AGENTS-LOG.md`:
+1. Update `.ay/tracking/CHANGELOG.md` with deployment timestamp and environment.
+2. Log to `.ay/tracking/AGENTS-LOG.md`:
    ```
    ## Deployment: {date}
    - Environment: {env}
@@ -134,4 +134,4 @@ If deployment succeeded:
 If deployment failed:
 1. Ask the human: "Rollback or investigate?"
 2. If rollback, execute the rollback procedure and verify.
-3. Log the failure to `docs/AGENTS-LOG.md`.
+3. Log the failure to `.ay/tracking/AGENTS-LOG.md`.

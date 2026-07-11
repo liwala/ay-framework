@@ -19,9 +19,9 @@ Display an ASCII kanban board of all tasks grouped by status.
 
 ## Step 1: Read State
 
-1. Read `docs/BOARD.md` for all tasks and statuses.
+1. Read `.ay/tracking/BOARD.md` for all tasks and statuses.
 2. Read `.ay/tracking/locks/` for active locks.
-3. Read task files in `docs/tasks/` for titles and priorities.
+3. Read task files in `.ay/tasks/` for titles and priorities.
 
 ## Step 2: Render Board
 

@@ -37,7 +37,7 @@ Check `.ay/tracking/locks/` for an existing lock on this task.
 
 ## Step 3: Check Dependencies
 
-Read `docs/BOARD.md`. Verify all dependencies for this task are DONE.
+Read `.ay/tracking/BOARD.md`. Verify all dependencies for this task are DONE.
 
 - **All dependencies DONE:** Proceed.
 - **Dependencies not DONE:** Show which dependencies are blocking. Ask the human: "Dependencies {X, Y} are not done. Start anyway or work on a dependency first?"
@@ -51,7 +51,7 @@ Read `docs/BOARD.md`. Verify all dependencies for this task are DONE.
    started: {ISO timestamp}
    session: {session-id}
    ```
-2. Update `docs/BOARD.md`: set task status to IN PROGRESS.
+2. Update `.ay/tracking/BOARD.md`: set task status to IN PROGRESS.
 
 ## Step 5: Load Build Context
 

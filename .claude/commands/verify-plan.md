@@ -33,7 +33,7 @@ Read all files in `.ay/plans/task-{N}/`:
 - api-reference.md
 - schema.md
 
-Also read the task file at `docs/tasks/task-{N}.md` to get the original requirements.
+Also read the task file at `.ay/tasks/task-{N}.md` to get the original requirements.
 
 ## Step 2: Run 8 Dimensions
 
@@ -42,7 +42,7 @@ Also read the task file at `docs/tasks/task-{N}.md` to get the original requirem
 **Check:** Every requirement in the task file (every MUST, SHOULD, MAY, acceptance criterion) maps to at least one step in `sequence.md` AND at least one test in `tests.md`.
 
 **How:**
-1. Extract all requirements from `docs/tasks/task-{N}.md`.
+1. Extract all requirements from `.ay/tasks/task-{N}.md`.
 2. For each requirement, search `sequence.md` for a step that addresses it.
 3. For each requirement, search `tests.md` for a test that verifies it.
 4. FAIL if any requirement has no step or no test. List orphaned requirements.

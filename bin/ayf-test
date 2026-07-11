@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# bin/ayf-test -- ay-framework smoke harness
+set -euo pipefail
+
+echo "ayf-test -- ay-framework smoke harness"
+echo "======================================"
+echo ""
+
+FRAMEWORK_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+PASS=0; FAIL=0; WARN=0
+
+check_required() {
+  local f="$1"
+  if [[ -f "$f" ]]; then
+    echo "  PASS  $f"; ((PASS++))
+  else
+    echo "  FAIL  $f  (REQUIRED)"; ((FAIL++))
+  fi
+}
+
+check_optional() {
+  local f="$1"
+  if [[ -f "$f" ]]; then
+    echo "  PASS  $f"; ((PASS++))
+  else
+    echo "  WARN  $f  (optional)"; ((WARN++))
+  fi
+}
+
+echo "Framework source files:"
+check_required "$FRAMEWORK_DIR/package.json"
+check_required "$FRAMEWORK_DIR/bin/install.js"
+check_required "$FRAMEWORK_DIR/bin/ayb"
+check_required "$FRAMEWORK_DIR/templates/commands/go.md"
+check_required "$FRAMEWORK_DIR/templates/commands/continue.md"
+check_required "$FRAMEWORK_DIR/templates/commands/pause.md"
+check_required "$FRAMEWORK_DIR/hooks/pre-commit-check.sh"
+check_required "$FRAMEWORK_DIR/hooks/session-start.sh"
+check_optional "$FRAMEWORK_DIR/bin/ayf-server.py"
+check_optional "$FRAMEWORK_DIR/templates/commands/self-test.md"
+check_optional "$FRAMEWORK_DIR/templates/commands/review-pack.md"
+check_optional "$FRAMEWORK_DIR/templates/review-pack/template.html"
+
+echo ""
+echo "Version consistency:"
+PKG_VER="$(node -p "require('$FRAMEWORK_DIR/package.json').version" 2>/dev/null || echo 'unknown')"
+FILE_VER="$(cat "$FRAMEWORK_DIR/VERSION" 2>/dev/null || echo 'missing')"
+if [[ "$PKG_VER" == "$FILE_VER" ]]; then
+  echo "  PASS  versions match: $PKG_VER"; ((PASS++))
+else
+  echo "  FAIL  version mismatch: package.json=$PKG_VER VERSION=$FILE_VER"; ((FAIL++))
+fi
+
+echo ""
+echo "======================================"
+echo "Results: $PASS passed, $FAIL failed, $WARN warnings"
+if [[ "$FAIL" -eq 0 ]]; then
+  echo "STATUS: PASS"; exit 0
+else
+  echo "STATUS: FAIL"; exit 1
+fi

@@ -88,4 +88,4 @@ Tell the human:
 - Session paused successfully.
 - Pause file location.
 - Current task remains locked (the lock stays so nobody else picks it up).
-- How to resume: run `/resume`.
+- How to resume: run `/continue`.

@@ -1,0 +1,254 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * ayb — AY Browse CLI
+ * Thin HTTP client for ayb-daemon. Auto-spawns daemon on first call.
+ *
+ * Usage:
+ *   ayb navigate https://example.com
+ *   ayb screenshot --out .ay/reviews/task-5/evidence/01.png
+ *   ayb click "button[type=submit]"
+ *   ayb fill "#email" "test@example.com"
+ *   ayb text ".result"
+ *   ayb snapshot
+ *   ayb scroll down 800
+ *   ayb wait 2000
+ *   ayb handoff
+ *   ayb resume
+ *   ayb domain_skill save "LinkedIn Apply button is inside an iframe"
+ *   ayb domain_skill list
+ *   ayb cdp "Network.enable" '{}'
+ *   ayb status
+ *   ayb stop
+ */
+
+const http = require('http');
+const path = require('path');
+const fs = require('fs');
+const { spawn } = require('child_process');
+
+const STATE_FILE = process.env.AYB_STATE
+  || path.join(process.cwd(), '.ay', 'browser-state.json');
+
+const DAEMON_SCRIPT = path.join(__dirname, 'ayb-daemon.js');
+
+// ── State file ───────────────────────────────────────────────────────────────
+
+function readState() {
+  try { return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); }
+  catch { return null; }
+}
+
+function isDaemonAlive(state) {
+  if (!state) return false;
+  try { process.kill(state.pid, 0); return true; }
+  catch { return false; }
+}
+
+// ── Daemon lifecycle ─────────────────────────────────────────────────────────
+
+async function ensureDaemon() {
+  let state = readState();
+  if (state && isDaemonAlive(state)) return state;
+
+  // Spawn daemon detached
+  const child = spawn(process.execPath, [DAEMON_SCRIPT], {
+    detached: true,
+    stdio: 'ignore',
+    env: { ...process.env, AYB_STATE: STATE_FILE },
+  });
+  child.unref();
+
+  // Wait up to 6s for state file
+  for (let i = 0; i < 30; i++) {
+    await new Promise(r => setTimeout(r, 200));
+    state = readState();
+    if (state && isDaemonAlive(state)) return state;
+  }
+
+  throw new Error('ayb daemon failed to start. Run: node bin/ayb-daemon.js');
+}
+
+// ── HTTP call ────────────────────────────────────────────────────────────────
+
+async function call(command, args = {}) {
+  const state = await ensureDaemon();
+  const body = JSON.stringify({ command, args });
+
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      hostname: '127.0.0.1',
+      port: state.port,
+      path: '/',
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(body),
+        'Authorization': `Bearer ${state.token}`,
+      },
+    }, res => {
+      let data = '';
+      res.on('data', c => data += c);
+      res.on('end', () => {
+        try { resolve({ status: res.statusCode, body: JSON.parse(data) }); }
+        catch { resolve({ status: res.statusCode, body: data }); }
+      });
+    });
+    req.on('error', reject);
+    req.write(body);
+    req.end();
+  });
+}
+
+// ── Argument parsing ─────────────────────────────────────────────────────────
+
+function parseArgv(argv) {
+  const raw = argv.slice(2);
+
+  if (!raw.length) {
+    console.log(`ayb — AY Browse
+
+Commands:
+  navigate <url> [--wait networkidle]
+  screenshot [--out path] [--full]
+  click <selector>
+  fill <selector> <value>
+  type <selector> <text>
+  press <key> [--selector sel]
+  text [selector]
+  html [selector]
+  snapshot
+  links
+  forms
+  scroll [up|down] [amount]
+  wait <ms>
+  wait_for <selector> [--state visible|hidden]
+  evaluate <js-expression>
+  cdp <Domain.method> [json-params]
+  new_tab [--name tabname]
+  switch_tab <name>
+  close_tab [name]
+  tabs
+  handoff
+  resume
+  domain_skill save <note>
+  domain_skill list
+  domain_skill promote <hostname>
+  status
+  stop
+
+All commands accept --tab <name> to target a specific tab.
+`);
+    process.exit(0);
+  }
+
+  // Handle "domain_skill save <note>" and similar compound commands
+  const command = raw[0].replace(/-/g, '_');
+  const args = {};
+  const positional = [];
+
+  let i = 1;
+  while (i < raw.length) {
+    if (raw[i].startsWith('--')) {
+      const key = raw[i].slice(2).replace(/-/g, '_');
+      args[key] = raw[i + 1] !== undefined && !raw[i + 1].startsWith('--')
+        ? raw[++i] : true;
+    } else {
+      positional.push(raw[i]);
+    }
+    i++;
+  }
+
+  // Map positionals per command
+  switch (command) {
+    case 'navigate':
+      args.url = positional[0];
+      break;
+    case 'screenshot':
+      if (positional[0]) args.out = positional[0];
+      if (args.full) args.fullPage = true;
+      break;
+    case 'click':
+      args.selector = positional[0];
+      break;
+    case 'fill':
+      args.selector = positional[0];
+      args.value = positional[1];
+      break;
+    case 'type':
+      args.selector = positional[0];
+      args.text = positional[1];
+      break;
+    case 'press':
+      args.key = positional[0];
+      break;
+    case 'text':
+    case 'html':
+      if (positional[0]) args.selector = positional[0];
+      break;
+    case 'scroll':
+      if (positional[0]) args.direction = positional[0];
+      if (positional[1]) args.amount = parseInt(positional[1]);
+      break;
+    case 'wait':
+      if (positional[0]) args.ms = parseInt(positional[0]);
+      break;
+    case 'wait_for':
+      args.selector = positional[0];
+      break;
+    case 'evaluate':
+      args.script = positional[0];
+      break;
+    case 'cdp':
+      args.method = positional[0];
+      if (positional[1]) {
+        try { args.params = JSON.parse(positional[1]); }
+        catch { args.params = {}; }
+      }
+      break;
+    case 'new_tab':
+    case 'switch_tab':
+    case 'close_tab':
+      if (positional[0]) args.name = positional[0];
+      break;
+    case 'domain_skill': {
+      args.action = positional[0];
+      if (positional[0] === 'save') args.note = positional.slice(1).join(' ');
+      if (positional[0] === 'promote') args.hostname = positional[1];
+      break;
+    }
+  }
+
+  return { command, args };
+}
+
+// ── Main ─────────────────────────────────────────────────────────────────────
+
+async function main() {
+  const { command, args } = parseArgv(process.argv);
+
+  try {
+    const { status, body } = await call(command, args);
+
+    if (status >= 400) {
+      console.error(JSON.stringify(body, null, 2));
+      process.exit(1);
+    }
+
+    // Pretty-print result
+    if (typeof body === 'object') {
+      // For text/html commands, print raw value directly
+      if (body.text !== undefined) { console.log(body.text); return; }
+      if (body.html !== undefined) { console.log(body.html); return; }
+      console.log(JSON.stringify(body, null, 2));
+    } else {
+      console.log(body);
+    }
+  } catch (err) {
+    console.error(`ayb error: ${err.message}`);
+    process.exit(1);
+  }
+}
+
+main();

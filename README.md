@@ -201,7 +201,7 @@ ayf add agent web-builder apps/web/
 | `/task-status` | Show all tasks with progress |
 | `/pipeline-view` | ASCII kanban board |
 | `/pause` | Save state for session handoff |
-| `/resume` | Continue from paused session |
+| `/continue` | Continue from paused session |
 | `/review` | Code review (fix-first) |
 | `/qa` | Run tests (diff-aware) |
 | `/ship` | Deploy with checklist |
@@ -396,7 +396,7 @@ After every task, Claude compares what was planned vs what was actually built. D
 | First contact | Lists skills | Analyzes codebase, generates setup |
 | Plan quality | None | 8-dimension verification |
 | Learning | Learnings file | Diff-from-plan + retro + learnings |
-| Session handoff | None | /pause + /resume with full context |
+| Session handoff | None | /pause + /continue with full context |
 | Retro | Basic retro skill | Data-driven: git metrics, JSON trends |
 | Deployment | /ship skill | Full checklist + rollback + monitoring |
 | CLI | None | ayf status, doctor, add agent/skill/task |
@@ -428,7 +428,7 @@ GSD commands execute immediately. AY Framework **plans first**: researches the t
 
 ### .ay/ Operational State
 
-GSD installs commands and that's it -- no persistent state between sessions. AY Framework maintains `.ay/` with tracking (BOARD, HANDOFFS, locks), plans, retros, tasks, learnings, and session snapshots. Context carries across sessions. Pick up exactly where you left off with `/resume`.
+GSD installs commands and that's it -- no persistent state between sessions. AY Framework maintains `.ay/` with tracking (BOARD, HANDOFFS, locks), plans, retros, tasks, learnings, and session snapshots. Context carries across sessions. Pick up exactly where you left off with `/continue`.
 
 ### Data-Driven Retrospectives
 
@@ -445,7 +445,7 @@ GSD has no retro system. AY Framework's `/retro` computes metrics from git histo
 | Planning | None (execute immediately) | Plan folder + 8-dimension verification |
 | Human gates | None | Plan approval + code review |
 | State persistence | None | .ay/ with tracking, plans, retros, learnings |
-| Session handoff | None | /pause + /resume with full context |
+| Session handoff | None | /pause + /continue with full context |
 | Coordination | None | Locks + HANDOFFS + BOARD |
 | Retro | None | Git-based metrics, JSON trends |
 | First contact | Lists commands | Analyzes codebase, generates agents + tasks |

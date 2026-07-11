@@ -156,20 +156,55 @@ Fix all Critical issues. Fix Quality issues that take < 2 minutes. Note remainin
 
 Run the full build + typecheck + test suite after fixes.
 
-## Phase 8: HUMAN REVIEW GATE
+## Phase 8: HUMAN REVIEW (automated review loop)
 
-Present the completed work:
-- Summary of what was built
-- Files changed (with line counts)
-- Tests passing/failing
-- Any deviations from plan (from diff-from-plan.md)
-- Any Quality issues noted but not fixed
-- Any risks
+### 6a. Agent self-test
 
-Wait for response:
-- **"ship"** -- Proceed to TEST and FINALIZE.
-- **"fix X"** -- Make the requested fixes, re-run self-review, re-present.
-- **"redo"** -- Discard changes, return to PLAN phase.
+Run /self-test {N}:
+- Uses ayb to walk every use case in `.ay/plans/task-{N}/tests.md`
+- If ayb unavailable (ayb ping fails), skip to 6c with note
+- Writes `.ay/reviews/task-{N}/agent-findings.json`
+
+### 6b. Generate review pack
+
+Run /review-pack {N}:
+- Reads agent-findings.json + tests.md
+- Generates `.ay/reviews/task-{N}/review-pack.html` with inline base64 screenshots
+- Starts ayf-server if available:
+    ```
+    python3 bin/ayf-server.py --task {N} --port 3847 &
+    sleep 1
+    ```
+- Opens in browser:
+    ```
+    open http://localhost:3847/task-{N}   # macOS
+    xdg-open http://localhost:3847/task-{N}   # Linux
+    ```
+  Falls back to: tell human to open `.ay/reviews/task-{N}/review-pack.html`
+
+### 6c. Notify human
+
+Use PushNotification:
+  title: "Task #{N} ready for review"
+  body: "http://localhost:3847/task-{N}"
+
+Also print:
+  ```
+  Review pack ready: http://localhost:3847/task-{N}
+  Direct file: .ay/reviews/task-{N}/review-pack.html
+  ```
+
+### 6d. Wait for feedback
+
+If ayf-server running: poll `.ay/reviews/task-{N}/human-review-round-1.json` every 30s (max 10 min)
+If no server: wait for human to paste the "Copy Prompt" output
+
+### 6e. Process feedback
+
+- All PASS or human wrote "approved": proceed to Phase 9 (TEST)
+- **"fix X"** -- Make the fix, re-run /self-test {N}, re-run /review-pack {N} (round 2)
+- **"redo"** -- Discard changes, return to PLAN phase
+- Any FAIL after 3 rounds: stop and ask human how to proceed
 
 ## Phase 9: TEST
 

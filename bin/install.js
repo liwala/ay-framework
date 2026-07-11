@@ -253,6 +253,28 @@ function install(targetRoot, runtime, installHooks) {
       }
     } catch { /* chmod may fail on Windows */ }
     actions.push("Hooks (session-start + pre-commit)");
+
+    // 10a. Register hooks into .claude/settings.json
+    if (runtime === "claude") {
+      const settingsPath = path.join(agentDir, "settings.json");
+      let settings = {};
+      if (fs.existsSync(settingsPath)) {
+        try {
+          settings = JSON.parse(fs.readFileSync(settingsPath, "utf-8"));
+        } catch { /* malformed JSON — start fresh */ }
+      }
+      if (!settings.hooks) settings.hooks = {};
+      settings.hooks.PreToolUse = [{
+        matcher: "",
+        hooks: [{ type: "command", command: "bash .claude/hooks/pre-commit-check.sh" }],
+      }];
+      settings.hooks.UserPromptSubmit = [{
+        matcher: "",
+        hooks: [{ type: "command", command: "bash .claude/hooks/session-start.sh" }],
+      }];
+      fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2), "utf-8");
+      actions.push(".claude/settings.json -- hooks registered");
+    }
   }
 
   return actions;

@@ -201,7 +201,7 @@ ayf add agent web-builder apps/web/
 | `/task-status` | Show all tasks with progress |
 | `/pipeline-view` | ASCII kanban board |
 | `/pause` | Save state for session handoff |
-| `/resume` | Continue from paused session |
+| `/continue` | Continue from paused session |
 | `/review` | Code review (fix-first) |
 | `/qa` | Run tests (diff-aware) |
 | `/ship` | Deploy with checklist |
@@ -214,6 +214,41 @@ ayf add agent web-builder apps/web/
 | `/refactor` | Safe refactoring with tests passing before and after |
 
 **18 commands that cover what others need 66+ for.** Each command is a compound workflow, not a single action.
+
+<br/>
+
+## AY Browse (ayb)
+
+v1.3.0 ships a built-in browser automation layer — `ayb` — powered by a persistent Playwright daemon.
+
+Agents use `ayb` to self-test features directly in a real browser: navigate, click, fill forms, take screenshots, and read the page. No copy-paste, no manual testing required for the happy path.
+
+**Key features:**
+- Persistent daemon (auto-starts, 30-min idle shutdown)
+- Stealth mode — uses `playwright-extra` + stealth plugin when available, falls back to vanilla Playwright
+- Multi-tab support
+- Handoff/resume — switches between headless and headed for CAPTCHAs or auth walls
+- Domain skills — per-hostname notes that fire automatically on revisit
+- CDP escape hatch with deny-default allowlist
+
+**Setup:**
+```bash
+npm install -D playwright playwright-extra puppeteer-extra-plugin-stealth
+npx playwright install chromium --with-deps
+```
+
+**Example:**
+```bash
+ayb navigate http://localhost:3000
+ayb screenshot --out .ay/reviews/task-5/evidence/01-initial.png
+ayb click "button[type=submit]"
+ayb text ".success-message"
+ayb stop
+```
+
+Full command reference: `templates/skills/browse/SKILL.md`
+
+<br/>
 
 ### Tracking
 
@@ -396,7 +431,7 @@ After every task, Claude compares what was planned vs what was actually built. D
 | First contact | Lists skills | Analyzes codebase, generates setup |
 | Plan quality | None | 8-dimension verification |
 | Learning | Learnings file | Diff-from-plan + retro + learnings |
-| Session handoff | None | /pause + /resume with full context |
+| Session handoff | None | /pause + /continue with full context |
 | Retro | Basic retro skill | Data-driven: git metrics, JSON trends |
 | Deployment | /ship skill | Full checklist + rollback + monitoring |
 | CLI | None | ayf status, doctor, add agent/skill/task |
@@ -428,7 +463,7 @@ GSD commands execute immediately. AY Framework **plans first**: researches the t
 
 ### .ay/ Operational State
 
-GSD installs commands and that's it -- no persistent state between sessions. AY Framework maintains `.ay/` with tracking (BOARD, HANDOFFS, locks), plans, retros, tasks, learnings, and session snapshots. Context carries across sessions. Pick up exactly where you left off with `/resume`.
+GSD installs commands and that's it -- no persistent state between sessions. AY Framework maintains `.ay/` with tracking (BOARD, HANDOFFS, locks), plans, retros, tasks, learnings, and session snapshots. Context carries across sessions. Pick up exactly where you left off with `/continue`.
 
 ### Data-Driven Retrospectives
 
@@ -445,7 +480,7 @@ GSD has no retro system. AY Framework's `/retro` computes metrics from git histo
 | Planning | None (execute immediately) | Plan folder + 8-dimension verification |
 | Human gates | None | Plan approval + code review |
 | State persistence | None | .ay/ with tracking, plans, retros, learnings |
-| Session handoff | None | /pause + /resume with full context |
+| Session handoff | None | /pause + /continue with full context |
 | Coordination | None | Locks + HANDOFFS + BOARD |
 | Retro | None | Git-based metrics, JSON trends |
 | First contact | Lists commands | Analyzes codebase, generates agents + tasks |

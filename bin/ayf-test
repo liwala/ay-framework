@@ -36,6 +36,8 @@ check_required "$FRAMEWORK_DIR/templates/commands/continue.md"
 check_required "$FRAMEWORK_DIR/templates/commands/pause.md"
 check_required "$FRAMEWORK_DIR/hooks/pre-commit-check.sh"
 check_required "$FRAMEWORK_DIR/hooks/session-start.sh"
+check_required "$FRAMEWORK_DIR/bin/ayf-validate-handoff.sh"
+check_required "$FRAMEWORK_DIR/bin/ayf-drift-check"
 check_optional "$FRAMEWORK_DIR/bin/ayf-server.py"
 check_optional "$FRAMEWORK_DIR/templates/commands/self-test.md"
 check_optional "$FRAMEWORK_DIR/templates/commands/review-pack.md"
@@ -49,6 +51,67 @@ if [[ "$PKG_VER" == "$FILE_VER" ]]; then
   echo "  PASS  versions match: $PKG_VER"; PASS=$((PASS+1))
 else
   echo "  FAIL  version mismatch: package.json=$PKG_VER VERSION=$FILE_VER"; FAIL=$((FAIL+1))
+fi
+
+echo ""
+echo "HANDOFF schema validator:"
+VALIDATOR="$FRAMEWORK_DIR/bin/ayf-validate-handoff.sh"
+VALID_ENTRY=$'To: all\nFrom: qa\nTask: 63\nDate: 2026-07-11 18:30\nSummary: smoke\n'
+BAD_ENTRY=$'From: qa\nTask: 63\nDate: 2026-07-11 18:30\nSummary: smoke\n'
+
+if [[ -x "$VALIDATOR" ]]; then
+  echo "  PASS  validator is executable"; PASS=$((PASS+1))
+else
+  echo "  FAIL  validator not executable: $VALIDATOR"; FAIL=$((FAIL+1))
+fi
+
+if printf '%s' "$VALID_ENTRY" | "$VALIDATOR" - >/dev/null 2>&1; then
+  echo "  PASS  valid HANDOFF entry accepted"; PASS=$((PASS+1))
+else
+  echo "  FAIL  valid HANDOFF entry was rejected"; FAIL=$((FAIL+1))
+fi
+
+if printf '%s' "$BAD_ENTRY" | "$VALIDATOR" - >/dev/null 2>&1; then
+  echo "  FAIL  entry missing 'To:' was accepted"; FAIL=$((FAIL+1))
+else
+  echo "  PASS  entry missing 'To:' rejected"; PASS=$((PASS+1))
+fi
+
+echo ""
+echo "Plan drift detector:"
+DRIFT="$FRAMEWORK_DIR/bin/ayf-drift-check"
+DRIFT_TMP="$(mktemp -d)"
+trap 'rm -rf "$DRIFT_TMP"' EXIT
+( cd "$DRIFT_TMP" && git init -q && git commit -q --allow-empty -m init )
+printf '## Files to Create\n- `%s`\n- `does/not/exist.ts`\n' "present.txt" > "$DRIFT_TMP/task.md"
+: > "$DRIFT_TMP/present.txt"
+
+if [[ -x "$DRIFT" ]]; then
+  echo "  PASS  drift-check is executable"; PASS=$((PASS+1))
+else
+  echo "  FAIL  drift-check not executable: $DRIFT"; FAIL=$((FAIL+1))
+fi
+
+DRIFT_OUT="$( cd "$DRIFT_TMP" && "$DRIFT" task.md 2>/dev/null || true )"
+DRIFT_CODE=0
+( cd "$DRIFT_TMP" && "$DRIFT" task.md >/dev/null 2>&1 ) || DRIFT_CODE=$?
+
+if grep -q $'MATCHED\tpresent.txt' <<< "$DRIFT_OUT"; then
+  echo "  PASS  present file reported MATCHED"; PASS=$((PASS+1))
+else
+  echo "  FAIL  present file not reported MATCHED"; FAIL=$((FAIL+1))
+fi
+
+if grep -q $'MISSING\tdoes/not/exist.ts' <<< "$DRIFT_OUT"; then
+  echo "  PASS  absent declared file reported MISSING"; PASS=$((PASS+1))
+else
+  echo "  FAIL  absent declared file not reported MISSING"; FAIL=$((FAIL+1))
+fi
+
+if [[ "$DRIFT_CODE" -ne 0 ]]; then
+  echo "  PASS  exits non-zero on drift ($DRIFT_CODE)"; PASS=$((PASS+1))
+else
+  echo "  FAIL  did not exit non-zero on drift"; FAIL=$((FAIL+1))
 fi
 
 echo ""

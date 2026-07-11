@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Review Pack — Task #{{TASK_NUMBER}}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .badge-pass { @apply bg-green-100 text-green-800 border border-green-300; }
+    .badge-fail { @apply bg-red-100 text-red-800 border border-red-300; }
+    .badge-skip { @apply bg-gray-100 text-gray-600 border border-gray-300; }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen font-sans">
+
+  <!-- Header -->
+  <header class="bg-white border-b border-gray-200 sticky top-0 z-10 shadow-sm">
+    <div class="max-w-4xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div>
+        <h1 class="text-xl font-bold text-gray-900">
+          Review Pack &mdash; Task #{{TASK_NUMBER}}
+        </h1>
+        <p class="text-sm text-gray-500 mt-0.5">{{TASK_TITLE}}</p>
+      </div>
+      <div class="text-right text-xs text-gray-400 space-y-1">
+        <div>Round <span class="font-semibold text-gray-600">{{ROUND_NUMBER}}</span></div>
+        <div>Generated <span id="gen-ts">{{GENERATED_AT}}</span></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main content -->
+  <main class="max-w-4xl mx-auto px-6 py-8 space-y-6" id="uc-container">
+    <!-- Use case cards rendered by JS -->
+  </main>
+
+  <!-- Sticky footer actions -->
+  <footer class="sticky bottom-0 bg-white border-t border-gray-200 shadow-lg z-10">
+    <div class="max-w-4xl mx-auto px-6 py-4 flex items-center gap-4">
+      <div class="flex-1 text-sm text-gray-500" id="summary-line">0 / 0 reviewed</div>
+      <button
+        id="btn-copy"
+        onclick="copyPrompt()"
+        class="px-4 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-medium transition-colors"
+      >
+        Copy Prompt
+      </button>
+      <button
+        id="btn-submit"
+        onclick="submitReview()"
+        class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition-colors disabled:opacity-50"
+      >
+        Submit to Agent
+      </button>
+    </div>
+    <div id="copy-mode-note" class="hidden text-center text-xs text-amber-600 pb-2">
+      ayf-server not detected &mdash; use "Copy Prompt" and paste into Claude.
+    </div>
+  </footer>
+
+  <script>
+    // -------------------------------------------------------------------------
+    // Data injected by agent
+    // -------------------------------------------------------------------------
+    const TASK_NUMBER = "{{TASK_NUMBER}}";
+    const ROUND_NUMBER = "{{ROUND_NUMBER}}";
+    const USE_CASES_RAW = `{{USE_CASES_JSON}}`;
+
+    let useCases = [];
+    try {
+      useCases = JSON.parse(USE_CASES_RAW);
+    } catch (e) {
+      document.getElementById("uc-container").innerHTML =
+        `<div class="bg-red-50 border border-red-200 rounded-lg p-6 text-red-700">
+           <strong>Error parsing USE_CASES_JSON:</strong> ${e.message}
+         </div>`;
+    }
+
+    // Human review state: { [ucId]: { verdict: "PASS"|"FAIL", notes: "" } }
+    const reviewState = {};
+
+    // -------------------------------------------------------------------------
+    // Render
+    // -------------------------------------------------------------------------
+    function badgeClass(result) {
+      if (!result) return "bg-gray-100 text-gray-500 border border-gray-300";
+      switch (result.toUpperCase()) {
+        case "PASS": return "bg-green-100 text-green-800 border border-green-300";
+        case "FAIL": return "bg-red-100 text-red-800 border border-red-300";
+        default:     return "bg-gray-100 text-gray-500 border border-gray-300";
+      }
+    }
+
+    function imgTag(b64, label) {
+      if (!b64) return `<div class="flex items-center justify-center h-28 bg-gray-100 rounded-lg text-gray-400 text-sm">${label} — no screenshot</div>`;
+      return `<img src="data:image/png;base64,${b64}" alt="${label}" class="rounded-lg border border-gray-200 max-h-64 w-full object-contain bg-white" />`;
+    }
+
+    function renderCards() {
+      if (!useCases.length) return;
+      const container = document.getElementById("uc-container");
+      container.innerHTML = useCases.map((uc, idx) => {
+        const state = reviewState[uc.id] || { verdict: null, notes: "" };
+        const questions = (uc.questions || []).map(q =>
+          `<li class="text-gray-600">${q}</li>`
+        ).join("");
+
+        const hasEvidence = uc.evidence_before || uc.evidence_after;
+
+        return `
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden" id="card-${uc.id}">
+
+  <!-- Card header -->
+  <div class="px-6 py-4 border-b border-gray-100 flex items-start justify-between gap-4">
+    <div class="flex-1 min-w-0">
+      <div class="flex items-center gap-2 mb-1">
+        <span class="text-xs font-mono font-semibold text-gray-400 uppercase tracking-wider">${uc.id}</span>
+        <span class="px-2 py-0.5 rounded-full text-xs font-semibold ${badgeClass(uc.agent_result)}">${uc.agent_result || "UNKNOWN"}</span>
+      </div>
+      <p class="text-gray-900 font-medium leading-snug">${uc.description}</p>
+    </div>
+  </div>
+
+  <!-- Expected vs actual -->
+  <div class="px-6 py-4 grid grid-cols-1 md:grid-cols-2 gap-4 bg-gray-50 border-b border-gray-100">
+    <div>
+      <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Expected</p>
+      <p class="text-sm text-gray-700">${uc.expected || "—"}</p>
+    </div>
+    <div>
+      <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Agent Notes</p>
+      <p class="text-sm text-gray-700">${uc.agent_notes || "—"}</p>
+    </div>
+  </div>
+
+  <!-- Evidence screenshots -->
+  ${hasEvidence ? `
+  <div class="px-6 py-4 grid grid-cols-1 md:grid-cols-2 gap-4 border-b border-gray-100">
+    <div>
+      <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">Before</p>
+      ${imgTag(uc.evidence_before, "Before")}
+    </div>
+    <div>
+      <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">After</p>
+      ${imgTag(uc.evidence_after, "After")}
+    </div>
+  </div>` : ""}
+
+  <!-- Guided questions -->
+  ${questions ? `
+  <div class="px-6 py-3 bg-amber-50 border-b border-amber-100">
+    <p class="text-xs font-semibold text-amber-700 uppercase tracking-wider mb-1">Review Questions</p>
+    <ul class="list-disc list-inside space-y-0.5 text-sm text-amber-800">${questions}</ul>
+  </div>` : ""}
+
+  <!-- Human verdict -->
+  <div class="px-6 py-4 space-y-3">
+    <p class="text-xs font-semibold text-gray-500 uppercase tracking-wider">Your Verdict</p>
+    <div class="flex gap-3">
+      <label class="flex items-center gap-2 cursor-pointer">
+        <input type="radio" name="verdict-${uc.id}" value="PASS"
+          ${state.verdict === "PASS" ? "checked" : ""}
+          onchange="setVerdict('${uc.id}', 'PASS')"
+          class="accent-green-600 w-4 h-4" />
+        <span class="text-sm font-medium text-green-700">Pass</span>
+      </label>
+      <label class="flex items-center gap-2 cursor-pointer">
+        <input type="radio" name="verdict-${uc.id}" value="FAIL"
+          ${state.verdict === "FAIL" ? "checked" : ""}
+          onchange="setVerdict('${uc.id}', 'FAIL')"
+          class="accent-red-600 w-4 h-4" />
+        <span class="text-sm font-medium text-red-700">Fail</span>
+      </label>
+    </div>
+    <textarea
+      id="notes-${uc.id}"
+      placeholder="Notes (required if Fail)..."
+      rows="2"
+      onInput="setNotes('${uc.id}', this.value)"
+      class="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none"
+    >${state.notes}</textarea>
+  </div>
+
+</div>`;
+      }).join("");
+
+      updateSummary();
+    }
+
+    // -------------------------------------------------------------------------
+    // State mutations
+    // -------------------------------------------------------------------------
+    function setVerdict(ucId, verdict) {
+      if (!reviewState[ucId]) reviewState[ucId] = { verdict: null, notes: "" };
+      reviewState[ucId].verdict = verdict;
+      // highlight card border
+      const card = document.getElementById(`card-${ucId}`);
+      card.classList.remove("border-green-400", "border-red-400", "border-gray-200");
+      card.classList.add(verdict === "PASS" ? "border-green-400" : "border-red-400");
+      updateSummary();
+    }
+
+    function setNotes(ucId, notes) {
+      if (!reviewState[ucId]) reviewState[ucId] = { verdict: null, notes: "" };
+      reviewState[ucId].notes = notes;
+    }
+
+    function updateSummary() {
+      const total = useCases.length;
+      const reviewed = Object.values(reviewState).filter(s => s.verdict).length;
+      const passed = Object.values(reviewState).filter(s => s.verdict === "PASS").length;
+      const failed = Object.values(reviewState).filter(s => s.verdict === "FAIL").length;
+
+      let text = `${reviewed} / ${total} reviewed`;
+      if (reviewed > 0) text += ` &mdash; ${passed} pass, ${failed} fail`;
+      document.getElementById("summary-line").innerHTML = text;
+    }
+
+    // -------------------------------------------------------------------------
+    // Actions
+    // -------------------------------------------------------------------------
+    function buildFeedbackPayload() {
+      return useCases.map(uc => ({
+        id: uc.id,
+        description: uc.description,
+        verdict: (reviewState[uc.id] || {}).verdict || "NOT_REVIEWED",
+        notes: (reviewState[uc.id] || {}).notes || ""
+      }));
+    }
+
+    function copyPrompt() {
+      const items = buildFeedbackPayload();
+      const passed = items.filter(i => i.verdict === "PASS").length;
+      const total = items.length;
+
+      let lines = [`Review feedback for task #${TASK_NUMBER} (Round ${ROUND_NUMBER}):`];
+      items.forEach(item => {
+        lines.push(`  ${item.id} -- ${item.description}: ${item.verdict}`);
+        if (item.notes) lines.push(`  Notes: ${item.notes}`);
+      });
+      lines.push(`  Overall: ${passed}/${total} passed.`);
+
+      const prompt = lines.join("\n");
+      navigator.clipboard.writeText(prompt).then(() => {
+        const btn = document.getElementById("btn-copy");
+        btn.textContent = "Copied!";
+        setTimeout(() => { btn.textContent = "Copy Prompt"; }, 2000);
+      }).catch(() => {
+        // Fallback: show in alert
+        alert(prompt);
+      });
+    }
+
+    async function submitReview() {
+      const payload = {
+        task: TASK_NUMBER,
+        round: ROUND_NUMBER,
+        submitted_at: new Date().toISOString(),
+        reviews: buildFeedbackPayload()
+      };
+
+      const btn = document.getElementById("btn-submit");
+      btn.disabled = true;
+      btn.textContent = "Submitting...";
+
+      try {
+        const res = await fetch(`http://localhost:3847/review/task-${TASK_NUMBER}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+          btn.textContent = "Submitted!";
+          btn.classList.replace("bg-blue-600", "bg-green-600");
+          btn.classList.replace("hover:bg-blue-700", "hover:bg-green-700");
+        } else {
+          throw new Error(`HTTP ${res.status}`);
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = "Submit to Agent";
+        // Reveal copy-mode note
+        document.getElementById("copy-mode-note").classList.remove("hidden");
+        // Auto-copy as fallback
+        copyPrompt();
+        alert(`Could not reach ayf-server (${err.message}).\nFeedback copied to clipboard — paste it into Claude.`);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Init
+    // -------------------------------------------------------------------------
+    renderCards();
+
+    // Detect if server is reachable; if not, show copy-mode note
+    fetch(`http://localhost:3847/ping`, { signal: AbortSignal.timeout(1500) })
+      .catch(() => {
+        document.getElementById("copy-mode-note").classList.remove("hidden");
+      });
+  </script>
+
+</body>
+</html>

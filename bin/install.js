@@ -8,7 +8,7 @@ const path = require("path");
 const readline = require("readline");
 const os = require("os");
 
-const VERSION = "1.0.0";
+const VERSION = require('../package.json').version;
 const TEMPLATES_DIR = path.join(__dirname, "..", "templates");
 const HOOKS_SRC = path.join(__dirname, "..", "hooks");
 const ETHOS_SRC = path.join(__dirname, "..", "ETHOS.md");

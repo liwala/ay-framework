@@ -5,9 +5,9 @@
 
 set -euo pipefail
 
-AYF_VERSION="1.0.0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FRAMEWORK_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+AYF_VERSION="$(node -p "require('$FRAMEWORK_DIR/package.json').version" 2>/dev/null || cat "$FRAMEWORK_DIR/VERSION" 2>/dev/null || echo "unknown")"
 TEMPLATES_DIR="$FRAMEWORK_DIR/templates"
 PROJECT_DIR="$(pwd)"
 
@@ -112,7 +112,7 @@ cmd_init() {
   print_success "Framework documentation"
 
   # Create VERSION file
-  echo "1.0.0" > "$PROJECT_DIR/VERSION"
+  echo "$AYF_VERSION" > "$PROJECT_DIR/VERSION"
   print_success "VERSION file"
 
   # Create settings.json if not exists

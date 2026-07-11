@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # bin/release.sh — bump VERSION + tag + npm publish
 # Usage:
-#   ./bin/release.sh patch   # 1.3.0 -> 1.3.1
-#   ./bin/release.sh minor   # 1.3.0 -> 1.4.0
-#   ./bin/release.sh major   # 1.3.0 -> 2.0.0
-#   ./bin/release.sh 1.5.0   # explicit version
+#   ./bin/release.sh patch            # 1.3.0 -> 1.3.1
+#   ./bin/release.sh minor            # 1.3.0 -> 1.4.0
+#   ./bin/release.sh major            # 1.3.0 -> 2.0.0
+#   ./bin/release.sh 1.5.0            # explicit version
+#   ./bin/release.sh patch --dry-run  # preview only, no changes
+#   DRY_RUN=1 ./bin/release.sh patch  # same via env var
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -40,7 +42,15 @@ require_cmd node
 require_cmd npm
 
 BUMP="${1:-}"
-[[ -z "$BUMP" ]] && die "Usage: $0 <major|minor|patch|x.y.z>"
+[[ -z "$BUMP" ]] && die "Usage: $0 <major|minor|patch|x.y.z> [--dry-run]"
+
+# Support --dry-run flag in addition to DRY_RUN=1 env var
+[[ "${2:-}" == "--dry-run" ]] && DRY_RUN=1
+
+# Pre-flight: verify npm auth before touching anything
+if [[ "${DRY_RUN:-}" != "1" ]]; then
+  npm whoami >/dev/null 2>&1 || die "Not logged in to npm. Run: npm login"
+fi
 
 # Must be on main (or explicitly forced)
 CURRENT_BRANCH="$(git -C "$REPO_ROOT" rev-parse --abbrev-ref HEAD)"
@@ -86,24 +96,30 @@ pkg.version = '$NEW_VERSION';
 fs.writeFileSync('$PACKAGE_JSON', JSON.stringify(pkg, null, 2) + '\n');
 "
 
+# ── dry-run exit (before any git writes) ─────────────────────────────────────
+
+TAG="v$NEW_VERSION"
+
+if [[ "${DRY_RUN:-}" == "1" ]]; then
+  echo ""
+  echo "[DRY RUN] Would execute:"
+  echo "  git add VERSION package.json && git commit -m 'chore: release v$NEW_VERSION'"
+  echo "  git tag -a $TAG -m 'Release $TAG'"
+  echo "  git push origin $CURRENT_BRANCH && git push origin $TAG"
+  echo "  npm publish --access public"
+  echo ""
+  echo "No changes made."
+  exit 0
+fi
+
 # ── commit + tag ──────────────────────────────────────────────────────────────
 
 info "Committing release..."
 git -C "$REPO_ROOT" add "$VERSION_FILE" "$PACKAGE_JSON"
 git -C "$REPO_ROOT" commit -m "chore: release v$NEW_VERSION"
 
-TAG="v$NEW_VERSION"
 info "Tagging $TAG..."
 git -C "$REPO_ROOT" tag -a "$TAG" -m "Release $TAG"
-
-# ── push ─────────────────────────────────────────────────────────────────────
-
-if [[ "${DRY_RUN:-}" == "1" ]]; then
-  info "DRY_RUN=1 — skipping git push and npm publish"
-  echo ""
-  echo "Done (dry run). Would have pushed tag $TAG and published v$NEW_VERSION to npm."
-  exit 0
-fi
 
 info "Pushing commit + tag to origin..."
 git -C "$REPO_ROOT" push origin "$CURRENT_BRANCH"

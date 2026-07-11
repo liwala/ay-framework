@@ -3,3 +3,8 @@ node_modules/
 *.log
 banner.html
 docs/ROADMAP.md
+
+# AY Framework operational state (dogfooding — not part of the npm package)
+.ay/
+.claude/worktrees/
+nul

@@ -1,5 +1,5 @@
 ---
-name: ayf:resume
+name: ayf:continue
 description: |
   Continue from a paused session: load context, show summary, pick up where left off.
 allowed-tools:
@@ -13,7 +13,7 @@ allowed-tools:
   - AskUserQuestion
 ---
 
-# /resume -- Continue from Paused Session
+# /continue -- Continue from Paused Session
 
 Load the most recent paused session and continue working.
 

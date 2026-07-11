@@ -19,9 +19,9 @@ Display all tasks with their current status and recommend what to work on next.
 
 ## Step 1: Read State
 
-1. Read `docs/BOARD.md` to get all tasks and their statuses.
+1. Read `.ay/tracking/BOARD.md` to get all tasks and their statuses.
 2. Read `.ay/tracking/locks/` to identify actively locked tasks.
-3. Read task files in `docs/tasks/` for titles, priorities, and dependencies.
+3. Read task files in `.ay/tasks/` for titles, priorities, and dependencies.
 
 ## Step 2: Build Table
 

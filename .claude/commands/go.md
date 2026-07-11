@@ -20,7 +20,7 @@ This is the core command. It runs the complete task lifecycle from picking a tas
 ## Phase 1: OBSERVE
 
 1. Check for paused sessions in `.ay/sessions/pause-*.md`. If one exists, ask: "Found paused session from {timestamp}. Resume it or start fresh?"
-2. Read `docs/BOARD.md` to see all tasks and their statuses.
+2. Read `.ay/tracking/BOARD.md` to see all tasks and their statuses.
 3. Check `.ay/tracking/locks/` for any active lock files. Locked tasks are off-limits.
 4. Pick the best READY task using this priority:
    - Highest priority first (P0 > P1 > P2 > P3)
@@ -38,15 +38,15 @@ This is the core command. It runs the complete task lifecycle from picking a tas
    started: {ISO timestamp}
    session: {session-id}
    ```
-2. Update `docs/BOARD.md`: move task status from READY to IN PROGRESS.
+2. Update `.ay/tracking/BOARD.md`: move task status from READY to IN PROGRESS.
 
 ## Phase 3: PLAN
 
-1. Read the task file at `docs/tasks/task-{N}.md`.
+1. Read the task file at `.ay/tasks/task-{N}.md`.
 2. Read the agent definition if one is assigned.
 3. Read relevant skills referenced by the task.
-4. Read `docs/HANDOFFS.md` for prior learnings.
-5. Read `docs/DECISIONS.md` for architectural constraints.
+4. Read `.ay/tracking/HANDOFFS.md` for prior learnings.
+5. Read `.ay/tracking/DECISIONS.md` for architectural constraints.
 6. Check what already exists in the codebase (files, patterns, conventions).
 7. If the task references external APIs or libraries, fetch real documentation via MCP or web search. Never guess API shapes.
 8. Create the plan folder `.ay/plans/task-{N}/` with these files:
@@ -181,15 +181,15 @@ Wait for response:
 ## Phase 10: LEARN
 
 1. Update `.ay/plans/task-{N}/diff-from-plan.md` with final deviations.
-2. Extract gotchas and write them to `docs/HANDOFFS.md` under the relevant section.
+2. Extract gotchas and write them to `.ay/tracking/HANDOFFS.md` under the relevant section.
 3. If any learnings apply broadly, add them to `.ay/learnings.jsonl`.
 
 ## Phase 11: FINALIZE
 
 1. Delete lock file `.ay/tracking/locks/task-{N}.lock`.
-2. Update `docs/BOARD.md`: move task to DONE with completion timestamp.
+2. Update `.ay/tracking/BOARD.md`: move task to DONE with completion timestamp.
 3. Check if completing this task unblocks other tasks. Move any BLOCKED tasks to READY if all their dependencies are now DONE.
-4. Append entry to `docs/AGENTS-LOG.md`:
+4. Append entry to `.ay/tracking/AGENTS-LOG.md`:
    ```
    ## Task {N}: {title}
    - Agent: {agent}
@@ -199,7 +199,7 @@ Wait for response:
    - Deviations: {count}
    - Learnings: {count}
    ```
-5. Append entry to `docs/CHANGELOG.md` under the current version/date.
+5. Append entry to `.ay/tracking/CHANGELOG.md` under the current version/date.
 
 ## Phase 12: NEXT
 

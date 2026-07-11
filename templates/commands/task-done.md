@@ -23,8 +23,8 @@ The human specifies which task to mark done by number. If not specified, check f
 
 ## Step 1: Validate
 
-1. Read the task file at `docs/tasks/task-{N}.md`.
-2. Confirm the task status in `docs/BOARD.md` is IN PROGRESS.
+1. Read the task file at `.ay/tasks/task-{N}.md`.
+2. Confirm the task status in `.ay/tracking/BOARD.md` is IN PROGRESS.
 3. Confirm a lock file exists at `.ay/tracking/locks/task-{N}.lock`.
 
 If the task is not IN PROGRESS or not locked, warn the human and ask how to proceed.
@@ -35,13 +35,13 @@ Remove `.ay/tracking/locks/task-{N}.lock`.
 
 ## Step 3: Update Board
 
-Edit `docs/BOARD.md`:
+Edit `.ay/tracking/BOARD.md`:
 - Change task {N} status from IN PROGRESS to DONE.
 - Add completion timestamp.
 
 ## Step 4: Cascade Unblocks
 
-Scan `docs/BOARD.md` for tasks with status BLOCKED that list task {N} as a dependency.
+Scan `.ay/tracking/BOARD.md` for tasks with status BLOCKED that list task {N} as a dependency.
 
 For each blocked task:
 1. Check if ALL of its dependencies are now DONE.
@@ -52,7 +52,7 @@ Report any unblocked tasks to the human.
 
 ## Step 5: Log to AGENTS-LOG
 
-Append to `docs/AGENTS-LOG.md`:
+Append to `.ay/tracking/AGENTS-LOG.md`:
 
 ```markdown
 ## Task {N}: {title}
@@ -66,7 +66,7 @@ Append to `docs/AGENTS-LOG.md`:
 
 ## Step 6: Log to CHANGELOG
 
-Append to `docs/CHANGELOG.md` under the current date heading (create the heading if it does not exist):
+Append to `.ay/tracking/CHANGELOG.md` under the current date heading (create the heading if it does not exist):
 
 ```markdown
 - Task {N}: {one-line summary of what was delivered}

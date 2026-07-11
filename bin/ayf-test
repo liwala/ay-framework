@@ -12,18 +12,18 @@ PASS=0; FAIL=0; WARN=0
 check_required() {
   local f="$1"
   if [[ -f "$f" ]]; then
-    echo "  PASS  $f"; ((PASS++))
+    echo "  PASS  $f"; PASS=$((PASS+1))
   else
-    echo "  FAIL  $f  (REQUIRED)"; ((FAIL++))
+    echo "  FAIL  $f  (REQUIRED)"; FAIL=$((FAIL+1))
   fi
 }
 
 check_optional() {
   local f="$1"
   if [[ -f "$f" ]]; then
-    echo "  PASS  $f"; ((PASS++))
+    echo "  PASS  $f"; PASS=$((PASS+1))
   else
-    echo "  WARN  $f  (optional)"; ((WARN++))
+    echo "  WARN  $f  (optional)"; WARN=$((WARN+1))
   fi
 }
 
@@ -46,9 +46,9 @@ echo "Version consistency:"
 PKG_VER="$(node -p "require('$FRAMEWORK_DIR/package.json').version" 2>/dev/null || echo 'unknown')"
 FILE_VER="$(cat "$FRAMEWORK_DIR/VERSION" 2>/dev/null || echo 'missing')"
 if [[ "$PKG_VER" == "$FILE_VER" ]]; then
-  echo "  PASS  versions match: $PKG_VER"; ((PASS++))
+  echo "  PASS  versions match: $PKG_VER"; PASS=$((PASS+1))
 else
-  echo "  FAIL  version mismatch: package.json=$PKG_VER VERSION=$FILE_VER"; ((FAIL++))
+  echo "  FAIL  version mismatch: package.json=$PKG_VER VERSION=$FILE_VER"; FAIL=$((FAIL+1))
 fi
 
 echo ""

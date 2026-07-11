@@ -27,7 +27,7 @@ if [ -z "$AYF_DIR" ]; then
   exit 0
 fi
 
-LOCK_DIR="$AYF_DIR/locks"
+LOCK_DIR="$AYF_DIR/tracking/locks"
 
 # If no locks directory exists, allow (framework installed but no task system active)
 if [ ! -d "$LOCK_DIR" ]; then
@@ -47,12 +47,12 @@ for lockfile in "$LOCK_DIR"/*.lock 2>/dev/null; do
 done
 
 if [ "$LOCK_COUNT" -eq 0 ]; then
-  echo '{"decision":"deny","message":"No active task lock found. Claim a task before committing: create a lock file in .ay/locks/{task-name}.lock"}'
+  echo '{"decision":"deny","message":"No active task lock found. Claim a task before committing: create a lock file in .ay/tracking/locks/{task-name}.lock"}'
   exit 0
 fi
 
 if [ "$LOCK_COUNT" -gt 1 ]; then
-  echo '{"decision":"deny","message":"Multiple task locks found. Only one task should be active at a time. Clean up .ay/locks/ first."}'
+  echo '{"decision":"deny","message":"Multiple task locks found. Only one task should be active at a time. Clean up .ay/tracking/locks/ first."}'
   exit 0
 fi
 

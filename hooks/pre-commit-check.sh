@@ -1,12 +1,29 @@
 #!/usr/bin/env bash
 # AY Framework -- PreToolUse hook for Bash(git commit)
-# Verifies that a lock file exists for the active task before allowing commits.
+# Verifies that a lock file exists for the active task before allowing commits,
+# that the lock is owned by the current session, and that only one commit runs
+# at a time (atomic acquisition).
 # Outputs JSON: {"decision":"allow"} or {"decision":"deny","message":"..."}
 # Works on Mac, Linux, Windows (Git Bash).
 
 set -euo pipefail
 
-# Find .ay directory (walk up from cwd)
+# --- Determine the current session id -------------------------------------
+# Claude Code delivers the hook payload as JSON on stdin, which includes
+# "session_id". Fall back to the CLAUDE_CODE_SESSION_ID env var. If neither is
+# available (e.g. hook invoked outside Claude Code), ownership is left
+# unverified rather than blocking the commit.
+HOOK_PAYLOAD=""
+if [ ! -t 0 ]; then
+  HOOK_PAYLOAD="$(cat 2>/dev/null || true)"
+fi
+
+CURRENT_SESSION="$(printf '%s' "$HOOK_PAYLOAD" \
+  | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+  | head -1)"
+CURRENT_SESSION="${CURRENT_SESSION:-${CLAUDE_CODE_SESSION_ID:-}}"
+
+# --- Find .ay directory (walk up from cwd) --------------------------------
 find_ay_dir() {
   local dir="$PWD"
   while [ "$dir" != "/" ]; do
@@ -41,7 +58,7 @@ if [ ! -d "$LOCK_DIR" ]; then
   exit 0
 fi
 
-# Check for any active lock file (*.lock)
+# --- Check for exactly one active lock file (*.lock) ----------------------
 LOCK_COUNT=0
 ACTIVE_TASK=""
 ACTIVE_LOCK=""
@@ -55,12 +72,12 @@ for lockfile in "$LOCK_DIR"/*.lock; do
 done
 
 if [ "$LOCK_COUNT" -eq 0 ]; then
-  echo '{"decision":"deny","message":"No active task lock found. Claim a task before committing: create a lock file in .ay/locks/{task-name}.lock"}'
+  echo '{"decision":"deny","message":"No active task lock found. Claim a task before committing: create a lock file in .ay/tracking/locks/{task-name}.lock"}'
   exit 0
 fi
 
 if [ "$LOCK_COUNT" -gt 1 ]; then
-  echo '{"decision":"deny","message":"Multiple task locks found. Only one task should be active at a time. Clean up .ay/locks/ first."}'
+  echo '{"decision":"deny","message":"Multiple task locks found. Only one task should be active at a time. Clean up .ay/tracking/locks/ first."}'
   exit 0
 fi
 

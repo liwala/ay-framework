@@ -88,10 +88,21 @@ whether `.ay/state.json` exists.
    ```
    agent: {agent-name}
    task: {task-number}
+   phase: {PLAN|BUILD|REVIEW|QA|SHIP}   # current phase (updated by the heartbeat)
    started: {ISO timestamp}
-   session: {session-id}
+   session: {session-id}                # your $CLAUDE_CODE_SESSION_ID -- proves ownership
    ```
+   The lock's **mtime is a liveness signal**: `ayf-fleet` reports a lock not touched
+   within its stale threshold as `STALLED`. Keep it fresh with the heartbeat (below).
 2. Update `.ay/tracking/BOARD.md`: move task status from READY to IN PROGRESS.
+3. **Heartbeat.** At every phase boundary, prove liveness by touching your lock (and
+   recording the new phase). Source the helper once, then beat as you advance:
+   ```bash
+   source bin/ayf-heartbeat
+   ayf_heartbeat BUILD     # touch my lock's mtime + set `phase: BUILD`
+   ```
+   It finds your lock by `$CLAUDE_CODE_SESSION_ID` and `touch`es it. A worker that
+   stops beating goes STALLED in the fleet view and can be re-dispatched by /operator.
 
 ## Phase 3: PLAN
 

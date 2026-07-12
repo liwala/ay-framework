@@ -97,7 +97,7 @@ One stance at a time — no mixing. BUILD does not plan; REVIEW does not write n
 
 `/go` (full autonomous cycle) · `/goal <objective>` · `/plan N` · `/task-start N` ·
 `/task-done N` · `/task-status` · `/pipeline-view` · `/pause` · `/continue` ·
-`/review` · `/qa` · `/ship` · `/learn` · `/verify-plan N` · `/ayf-lint`
+`/review` · `/qa` · `/ship` · `/learn` · `/verify-plan N` · `/plan-review N` · `/ayf-lint`
 
 ## The /go Cycle
 

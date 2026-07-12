@@ -124,6 +124,26 @@ Rule of thumb: `/goal` drives a queue toward completion; `/loop` repeats the sam
 check indefinitely. Both respect the lock protocol and stop cleanly under context
 pressure (`/pause` snapshots state to `.ay/sessions/` for resume).
 
+## Hooks
+
+Installed hooks live in `.claude/hooks/` (copied from `hooks/` by the installer) and
+are wired into `.claude/settings.json`:
+
+- **`session-start.sh`** (SessionStart) — verifies the install, loads state, throttled
+  update check, and registers the context-pressure hook on first run.
+- **`pre-commit-check.sh`** (PreToolUse on `git commit`) — denies commits without an
+  active task lock; warns on out-of-scope staged files (scope fence).
+- **`context-pressure.sh`** (UserPromptSubmit) — reads context-window usage each turn.
+  At ≥60% it advises `/compact`; at **≥ the pause threshold it auto-pauses**: it writes
+  a resumable snapshot to `.ay/tracking/context-snapshot-{ts}.json` (current task id,
+  last completed phase, staged files, timestamp) and prints a `🛑 PAUSED` message with
+  resume instructions — once per session. The threshold is configurable in
+  `.ay/config.json` via `"context_pressure_threshold"` (fraction like `0.8` or a whole
+  percent like `80`; default `0.8`).
+
+All three degrade gracefully: if they can't read the signal they stay silent and never
+block a prompt or a commit unexpectedly.
+
 ## Agents
 
 Each agent owns specific directories and NEVER writes outside its scope. Agent files

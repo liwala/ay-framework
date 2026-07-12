@@ -86,8 +86,123 @@ fi
 [ -n "$TOKENS" ] || exit 0
 case "$TOKENS" in ''|*[!0-9]*) exit 0 ;; esac
 
-# --- compute percentage and warn --------------------------------------------------
+# --- compute percentage -----------------------------------------------------------
 PCT=$(( TOKENS * 100 / WINDOW ))
+
+# --- locate .ay/ (walk up from cwd) so we can read config + write the snapshot ----
+find_ay_dir() {
+  local dir="$PWD"
+  while [ -n "$dir" ] && [ "$dir" != "/" ]; do
+    [ -d "$dir/.ay" ] && { printf '%s\n' "$dir/.ay"; return 0; }
+    dir="$(dirname "$dir")"
+  done
+  [ -d "${HOME:-}/.ay" ] && { printf '%s\n' "$HOME/.ay"; return 0; }
+  return 1
+}
+AY_DIR="$(find_ay_dir || true)"
+
+# --- pause threshold: .ay/config.json key context_pressure_threshold (default 0.8) -
+# Accepts a fraction (0.8) or a whole percent (80); normalizes to an integer percent.
+PAUSE_PCT=80
+if [ -n "$AY_DIR" ] && [ -f "$AY_DIR/config.json" ]; then
+  RAW=""
+  if command -v jq >/dev/null 2>&1; then
+    RAW="$(jq -r '.context_pressure_threshold // empty' "$AY_DIR/config.json" 2>/dev/null || true)"
+  fi
+  [ -n "$RAW" ] || RAW="$(grep -oE '"context_pressure_threshold"[[:space:]]*:[[:space:]]*[0-9.]+' "$AY_DIR/config.json" 2>/dev/null | grep -oE '[0-9.]+$' | head -1)"
+  if [ -n "$RAW" ]; then
+    PAUSE_PCT="$(awk -v v="$RAW" 'BEGIN{ n=v+0; if (n<=1) n=n*100; printf "%d", n+0.5 }')"
+  fi
+fi
+[ "$PAUSE_PCT" -gt 0 ] 2>/dev/null || PAUSE_PCT=80
+
+# --- auto-pause snapshot (task 65) -------------------------------------------------
+# When pressure crosses the pause threshold, write a resumable state snapshot to
+# .ay/tracking/context-snapshot-{ts}.json — once per session (a per-session marker
+# guards against re-writing on every prompt). Sets SNAP_PATH for the caller.
+SNAP_PATH=""
+write_snapshot() {
+  SNAP_PATH=""
+  [ -n "$AY_DIR" ] || return 0
+  local tdir="$AY_DIR/tracking"
+  mkdir -p "$tdir" 2>/dev/null || true
+
+  # Once per pause-episode: marker keyed by session id (fallback: shared marker).
+  local sid="${CLAUDE_CODE_SESSION_ID:-nosid}"
+  local marker="$tdir/.context-pause-${sid}"
+  if [ -f "$marker" ]; then
+    SNAP_PATH="$(cat "$marker" 2>/dev/null || true)"
+    return 0
+  fi
+
+  local ts_file ts_iso task phase branch
+  ts_file="$(date +%Y%m%dT%H%M%S 2>/dev/null || echo now)"
+  ts_iso="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '')"
+  SNAP_PATH="$tdir/context-snapshot-${ts_file}.json"
+
+  # current task id from the active lock (tracking/locks preferred, legacy fallback).
+  # In a parallel swarm several locks may be present; prefer the one owned by THIS
+  # session (matching CLAUDE_CODE_SESSION_ID against the lock's session:/id field),
+  # and only fall back to the first lock when ownership can't be established.
+  task=""; local lockpath=""
+  local d f first_task="" first_path="" sid_lock="${CLAUDE_CODE_SESSION_ID:-}"
+  for d in "$AY_DIR/tracking/locks" "$AY_DIR/locks"; do
+    [ -d "$d" ] || continue
+    for f in "$d"/*.lock; do
+      [ -f "$f" ] || continue
+      [ -n "$first_task" ] || { first_task="$(basename "$f" .lock)"; first_path="$f"; }
+      if [ -n "$sid_lock" ] && grep -qiE "(session|id):[[:space:]]*${sid_lock}([[:space:]]|$)" "$f" 2>/dev/null; then
+        task="$(basename "$f" .lock)"; lockpath="$f"; break
+      fi
+    done
+    [ -n "$task" ] && break
+  done
+  [ -n "$task" ] || { task="$first_task"; lockpath="$first_path"; }
+
+  # last completed phase (best-effort: active lock's phase: line, then state.json)
+  phase=""
+  if [ -n "$lockpath" ] && [ -f "$lockpath" ]; then
+    phase="$(grep -ioE 'phase:[[:space:]]*[A-Za-z0-9_-]+' "$lockpath" 2>/dev/null | head -1 | sed -E 's/^[Pp]hase:[[:space:]]*//')"
+  fi
+  if [ -z "$phase" ] && [ -f "$AY_DIR/state.json" ]; then
+    phase="$(grep -oE '"(last_completed_phase|current_phase)"[[:space:]]*:[[:space:]]*"[^"]*"' "$AY_DIR/state.json" 2>/dev/null | head -1 | sed -E 's/.*"([^"]*)"$/\1/')"
+  fi
+
+  # staged files (JSON array), branch
+  branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '')"
+  local staged_json="[]"
+  if git rev-parse --show-toplevel >/dev/null 2>&1; then
+    if command -v jq >/dev/null 2>&1; then
+      staged_json="$(git diff --cached --name-only 2>/dev/null | jq -R . | jq -sc . 2>/dev/null || echo '[]')"
+      [ -n "$staged_json" ] || staged_json="[]"
+    else
+      local first=1 line out="["
+      while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        line="${line//\\/\\\\}"; line="${line//\"/\\\"}"
+        if [ "$first" -eq 1 ]; then out="$out\"$line\""; first=0; else out="$out,\"$line\""; fi
+      done < <(git diff --cached --name-only 2>/dev/null)
+      out="$out]"; staged_json="$out"
+    fi
+  fi
+
+  {
+    printf '{\n'
+    printf '  "timestamp": "%s",\n' "$ts_iso"
+    printf '  "context_pct": %d,\n' "$PCT"
+    printf '  "threshold_pct": %d,\n' "$PAUSE_PCT"
+    printf '  "tokens": %d,\n' "$TOKENS"
+    printf '  "window": %d,\n' "$WINDOW"
+    printf '  "task_id": "%s",\n' "$task"
+    printf '  "last_completed_phase": "%s",\n' "$phase"
+    printf '  "branch": "%s",\n' "$branch"
+    printf '  "staged_files": %s\n' "$staged_json"
+    printf '}\n'
+  } > "$SNAP_PATH" 2>/dev/null || { SNAP_PATH=""; return 0; }
+
+  printf '%s\n' "$SNAP_PATH" > "$marker" 2>/dev/null || true
+  return 0
+}
 
 # Color only when stderr is a terminal; otherwise emit plain text.
 if [ -t 2 ]; then
@@ -96,7 +211,19 @@ else
   YELLOW=''; RED=''; RESET=''
 fi
 
-if [ "$PCT" -ge 85 ]; then
+if [ "$PCT" -ge "$PAUSE_PCT" ]; then
+  # Auto-pause: snapshot state, then tell the human how to resume. Pausing supersedes
+  # the advisory warnings below (they only fire when the threshold is set above 85%).
+  write_snapshot
+  printf '%s🛑 PAUSED — context at %d%% (>= %d%% threshold, %d/%d tokens)%s\n' \
+    "$RED" "$PCT" "$PAUSE_PCT" "$TOKENS" "$WINDOW" "$RESET" >&2
+  if [ -n "$SNAP_PATH" ]; then
+    printf '   State snapshot: %s\n' "$SNAP_PATH" >&2
+    printf '   Resume: open a fresh session and run /continue (state is preserved), or /compact to keep going.\n' >&2
+  else
+    printf '   Run /compact now or /pause to snapshot manually before you lose work.\n' >&2
+  fi
+elif [ "$PCT" -ge 85 ]; then
   printf '%s🔴 Context critical (%d%% — %d/%d tokens) — run /compact now or risk losing work%s\n' \
     "$RED" "$PCT" "$TOKENS" "$WINDOW" "$RESET" >&2
 elif [ "$PCT" -ge 60 ]; then

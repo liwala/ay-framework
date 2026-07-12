@@ -167,6 +167,52 @@ else
 fi
 
 echo ""
+echo "Context-pressure auto-pause hook:"
+CP_HOOK="$FRAMEWORK_DIR/hooks/context-pressure.sh"
+if [[ -x "$CP_HOOK" ]]; then
+  echo "  PASS  hook is executable"; PASS=$((PASS+1))
+else
+  echo "  FAIL  hook missing or not executable: $CP_HOOK"; FAIL=$((FAIL+1))
+fi
+
+CP_TMP="$(mktemp -d)"
+mkdir -p "$CP_TMP/.ay/tracking/locks"
+printf 'task-99\nagent: qa\nsession: cptest\nphase: TEST\n' > "$CP_TMP/.ay/tracking/locks/task-99.lock"
+printf '{"context_pressure_threshold":0.8}\n' > "$CP_TMP/.ay/config.json"
+
+# Over threshold -> snapshot written + PAUSED message, task id resolved by session
+CP_OUT="$(cd "$CP_TMP" && CLAUDE_CONTEXT_TOKENS=180000 CLAUDE_CONTEXT_WINDOW=200000 CLAUDE_CODE_SESSION_ID=cptest bash "$CP_HOOK" </dev/null 2>&1 || true)"
+CP_SNAP="$(find "$CP_TMP/.ay/tracking" -name 'context-snapshot-*.json' 2>/dev/null | head -1)"
+if [[ -n "$CP_SNAP" ]] && printf '%s' "$CP_OUT" | grep -q "PAUSED"; then
+  echo "  PASS  over-threshold writes snapshot + prints PAUSED"; PASS=$((PASS+1))
+else
+  echo "  FAIL  over-threshold did not pause/snapshot"; FAIL=$((FAIL+1))
+fi
+
+# Snapshot content: required fields present, session-owned task id + phase resolved
+if [[ -n "$CP_SNAP" ]] \
+   && grep -q '"task_id": "task-99"' "$CP_SNAP" \
+   && grep -q '"last_completed_phase": "TEST"' "$CP_SNAP" \
+   && grep -q '"staged_files"' "$CP_SNAP" \
+   && grep -q '"timestamp"' "$CP_SNAP"; then
+  echo "  PASS  snapshot has task id, phase, staged files, timestamp"; PASS=$((PASS+1))
+else
+  echo "  FAIL  snapshot missing required fields"; FAIL=$((FAIL+1))
+fi
+
+# Below threshold -> advisory only, no snapshot
+CP_TMP2="$(mktemp -d)"
+mkdir -p "$CP_TMP2/.ay/tracking/locks"
+printf '{"context_pressure_threshold":0.8}\n' > "$CP_TMP2/.ay/config.json"
+( cd "$CP_TMP2" && CLAUDE_CONTEXT_TOKENS=120000 CLAUDE_CONTEXT_WINDOW=200000 bash "$CP_HOOK" </dev/null >/dev/null 2>&1 || true )
+if find "$CP_TMP2/.ay/tracking" -name 'context-snapshot-*.json' 2>/dev/null | grep -q .; then
+  echo "  FAIL  below-threshold wrote a snapshot"; FAIL=$((FAIL+1))
+else
+  echo "  PASS  below-threshold writes no snapshot"; PASS=$((PASS+1))
+fi
+rm -rf "$CP_TMP" "$CP_TMP2"
+
+echo ""
 echo "======================================"
 echo "Results: $PASS passed, $FAIL failed, $WARN warnings"
 if [[ "$FAIL" -eq 0 ]]; then

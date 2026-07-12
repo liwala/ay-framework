@@ -115,6 +115,39 @@ else
 fi
 
 echo ""
+echo "Install smoke (temp dir):"
+# Actually run the installer into a throwaway dir and assert the OUTPUT artifacts
+# exist — this is the real end-to-end check (the sections above only test repo
+# source files). Covers Human/, installed hooks, and the demo HTML specifically.
+INSTALL_TMP="$(mktemp -d)"
+# Extend cleanup to cover both temp dirs (a bare `trap ... EXIT` would replace the
+# drift-detector trap above and leak DRIFT_TMP).
+trap 'rm -rf "$DRIFT_TMP" "$INSTALL_TMP"' EXIT
+
+if ( cd "$INSTALL_TMP" && node "$FRAMEWORK_DIR/bin/install.js" --local --yes ) >"$INSTALL_TMP/install.log" 2>&1; then
+  echo "  PASS  installer ran without error"; PASS=$((PASS+1))
+else
+  echo "  FAIL  installer exited non-zero (last 20 log lines below)"; FAIL=$((FAIL+1))
+  tail -20 "$INSTALL_TMP/install.log" | sed 's/^/          /'
+fi
+
+check_installed() {
+  local rel="$1"
+  if [[ -e "$INSTALL_TMP/$rel" ]]; then
+    echo "  PASS  installed: $rel"; PASS=$((PASS+1))
+  else
+    echo "  FAIL  missing after install: $rel"; FAIL=$((FAIL+1))
+  fi
+}
+check_installed ".ay/state.json"
+check_installed ".ay/tracking/BOARD.md"
+check_installed ".ay/tracking/HANDOFFS.md"
+check_installed ".claude/commands/go.md"
+check_installed ".claude/hooks/session-start.sh"   # hooks were installed
+check_installed "Human/index.html"                 # Human/ guides were copied
+check_installed "lifecycle-demo.html"              # demo HTML was copied
+
+echo ""
 echo ".ay/ single-source-of-truth:"
 # .ay/ must not be tracked in git (gitignored operational state)
 TRACKED_AY="$(git -C "$FRAMEWORK_DIR" ls-files .ay/ 2>/dev/null)"

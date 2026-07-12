@@ -330,8 +330,15 @@ function install(targetRoot, runtime, installHooks) {
       const preCmd = rtDir + "/hooks/pre-commit-check.sh";
       const sessCmd = rtDir + "/hooks/session-start.sh";
       let changed = false;
-      changed = addHookEntry(settings, "PreToolUse", "Bash", preCmd) || changed;
-      changed = addHookEntry(settings, "UserPromptSubmit", "", sessCmd) || changed;
+      // Pre-commit guard: Claude Code has no native "PreCommit" event, so git
+      // commits (which run through the Bash tool) are intercepted with a scoped
+      // PreToolUse matcher. Scope to `git commit` so the hook fires only on
+      // commits, not on every Bash call.
+      changed = addHookEntry(settings, "PreToolUse", "Bash(git commit*)", preCmd) || changed;
+      // Session-start hook: register under the real SessionStart event so it runs
+      // once when a session begins (its documented purpose), rather than on every
+      // prompt.
+      changed = addHookEntry(settings, "SessionStart", "", sessCmd) || changed;
       if (changed) {
         fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + "\n", "utf-8");
         actions.push("Registered hooks in " + rtDir + "/settings.json");

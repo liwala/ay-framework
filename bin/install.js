@@ -12,6 +12,9 @@ const VERSION = require('../package.json').version;
 const TEMPLATES_DIR = path.join(__dirname, "..", "templates");
 const HOOKS_SRC = path.join(__dirname, "..", "hooks");
 const ETHOS_SRC = path.join(__dirname, "..", "ETHOS.md");
+const HUMAN_SRC  = path.join(__dirname, "..", "Human");
+const LIFECYCLE_SRC       = path.join(__dirname, "..", "lifecycle-demo.html");
+const ORCHESTRATION_SRC   = path.join(__dirname, "..", "orchestration-demo.html");
 
 // ── Helpers ──
 
@@ -234,6 +237,19 @@ function install(targetRoot, runtime, installHooks) {
   if (copyFile(ETHOS_SRC, path.join(ayDir, "ETHOS.md")))
     actions.push("ETHOS.md (builder philosophy)");
 
+  // 9a. Copy Human guides (offline HTML docs — open any file in browser, no server needed)
+  if (fs.existsSync(HUMAN_SRC)) {
+    const humanDest = path.join(targetRoot, "Human");
+    if (!fileExists(humanDest)) {
+      copyDirRecursive(HUMAN_SRC, humanDest);
+      actions.push("Human/ — offline guides (onboarding, MCPs, autonomous mode, ...)");
+    }
+  }
+  if (copyFile(LIFECYCLE_SRC, path.join(targetRoot, "lifecycle-demo.html")))
+    actions.push("lifecycle-demo.html — agent orchestration visual");
+  if (copyFile(ORCHESTRATION_SRC, path.join(targetRoot, "orchestration-demo.html")))
+    actions.push("orchestration-demo.html — parallel build demo");
+
   // 9. Inject into CLAUDE.md (or runtime equivalent)
   const claudeMdPath = path.join(targetRoot, "CLAUDE.md");
   const result = injectClaudeMd(claudeMdPath);
@@ -282,6 +298,30 @@ done
       actions.push("git post-checkout hook (.ay/ worktree sync)");
     }
   } catch { /* non-fatal — git repo may not exist yet */ }
+
+  // 12. Keep ay-framework operational state out of git.
+  //     Append to an existing .gitignore (only the missing lines) or create one.
+  const gitignorePath = path.join(targetRoot, ".gitignore");
+  const AYF_IGNORE_HEADER = "# ay-framework";
+  const ayfIgnorePaths = [".ay/locks/", ".ay/sessions/"];
+  if (fileExists(gitignorePath)) {
+    const existing = readFileOr(gitignorePath, "");
+    const lines = existing.split(/\r?\n/);
+    const missing = ayfIgnorePaths.filter((e) => !lines.includes(e));
+    if (missing.length > 0) {
+      const block = [];
+      if (!lines.includes(AYF_IGNORE_HEADER)) block.push(AYF_IGNORE_HEADER);
+      block.push(...missing);
+      const prefix = existing.length > 0 && !existing.endsWith("\n") ? "\n" : "";
+      fs.appendFileSync(gitignorePath, prefix + "\n" + block.join("\n") + "\n", "utf-8");
+      actions.push(".gitignore updated (ay-framework entries added)");
+    } else {
+      actions.push(".gitignore already has ay-framework entries (skipped)");
+    }
+  } else {
+    fs.writeFileSync(gitignorePath, [AYF_IGNORE_HEADER, ...ayfIgnorePaths].join("\n") + "\n", "utf-8");
+    actions.push(".gitignore updated (ay-framework entries added)");
+  }
 
   return actions;
 }
@@ -422,12 +462,30 @@ async function main() {
   print("    cat $AY/tracking/HANDOFFS.md   # messages from other agents");
   print("    ls  $AY/tracking/locks/        # who is working right now");
   print("");
+  const rtDir = getRuntimeDir(runtime);
+  const humanIndex = path.join(targetRoot, "Human", "index.html");
+  const humanOnboarding = path.join(targetRoot, "Human", "onboarding.html");
+
   print("  ─────────────────────────────────────────────────────");
-  print("  Next steps:");
+  print("  Getting started:");
   print("");
-  print("  1. Open Claude Code in this project");
-  print("  2. Say: \"I want to build [describe your project]\"");
-  print("  3. Run /go to start the autonomous build cycle");
+  print("  Open this file first:");
+  print("    " + humanIndex);
+  print("");
+  print("  Your first command:");
+  print("    /go");
+  print("");
+  print("  Files installed:");
+  print("    " + (rtDir + "/").padEnd(12) + "agent config — CLAUDE.md router, commands, skills, hooks");
+  print("    " + ".ay/".padEnd(12) + "operational state — BOARD, HANDOFFS, tasks, plans, locks, sessions");
+  print("    " + "Human/".padEnd(12) + "offline guides — onboarding, MCPs, autonomous mode (open in a browser)");
+  print("");
+  print("  ─────────────────────────────────────────────────────");
+  print("  Start here:");
+  print("");
+  print("    1. Read the onboarding guide → " + humanOnboarding);
+  print("    2. Pick your session manager (cmux, tmux, or iTerm2) — see the onboarding guide");
+  print("    3. Run /go to start the autonomous build cycle");
   print("");
   print("  Docs: https://github.com/walidboulanouar/ay-framework");
   print("");

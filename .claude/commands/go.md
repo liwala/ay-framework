@@ -272,6 +272,49 @@ The cap is **per checkpoint**: passing checkpoint A resets A's counter; a later
 failure at checkpoint B starts B at attempt 1. Only *consecutive* failures at the
 *same* checkpoint count toward the 3-strike limit.
 
+## Phase 6.5: REVIEW GATE (ayf-server verdict)
+
+As soon as BUILD produces something runnable — and before the deep SELF-REVIEW in
+Phase 7 — put the work in front of the reviewer and **block on a verdict**. This is
+the fast "is this even right?" gate; Phase 8 is the full human-review loop.
+
+1. **Is ayf-server up?** Probe the feedback server:
+   ```bash
+   curl -sf http://localhost:3847/health >/dev/null 2>&1 && echo up || echo down
+   ```
+   - **down** → start it if available, else skip this gate (note it and go to Phase 7):
+     ```bash
+     [ -f bin/ayf-server.py ] && python3 bin/ayf-server.py --task {N} --port 3847 &
+     sleep 1
+     ```
+2. **Trigger a review pack** for the current task:
+   ```
+   /review-pack {N}
+   ```
+   This writes `.ay/reviews/task-{N}/review-pack.html` and registers it with
+   ayf-server. Then surface it:
+   ```
+   Review ready: http://localhost:3847/task-{N}
+   ```
+   (Fire `PushNotification` / `cmux notify` so the operator sees it.)
+3. **Wait for `/verdict` before proceeding.** Do not advance to Phase 7 until a
+   verdict lands. Poll for it (max ~10 min), or accept a pasted `/verdict`:
+   ```bash
+   # /verdict writes .ay/reviews/task-{N}/verdict.json → {"verdict":"pass|fail|changes", "notes":"..."}
+   for _ in $(seq 1 20); do
+     [ -f ".ay/reviews/task-{N}/verdict.json" ] && break
+     sleep 30
+   done
+   ```
+   - **pass** → proceed to Phase 7.
+   - **changes / fail** → apply the requested changes (respect the Phase 6 fix-loop
+     cap: 3 strikes per checkpoint → escalate), then re-run `/review-pack {N}` and
+     wait for a fresh `/verdict`.
+   - **timeout / ayf-server down** → note that the gate was skipped and continue to
+     Phase 7; the full Phase 8 human-review loop still runs before TEST.
+
+Never skip straight to Phase 7 while a `fail`/`changes` verdict is outstanding.
+
 ## Phase 7: SELF-REVIEW
 
 Two passes over all changes:

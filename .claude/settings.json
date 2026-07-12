@@ -36,6 +36,14 @@
             "command": "bash \"/Users/boulanouarwalid/Apps/apps-ayautomate/claude-code-templates/ay-framework/.claude/hooks/context-pressure.sh\""
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"/Users/boulanouarwalid/Apps/apps-ayautomate/claude-code-templates/ay-framework/.claude/hooks/operator-watchdog.sh\""
+          }
+        ]
       }
     ],
     "SessionStart": [

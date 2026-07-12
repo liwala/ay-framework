@@ -287,6 +287,13 @@ After install, your project has:
 ```
 your-project/
   CLAUDE.md                    # Router (the brain)
+  Human/                       # Offline HTML documentation
+    index.html                 #   Getting started + theme toggle
+    onboarding.html            #   Session manager tiers + first-contact checklist
+    mcp-setup.html             #   MCP server configuration
+    autonomous-mode.html       #   /go cycle deep-dive
+    janitor.html               #   Background cleanup agent
+    agent-registry.html        #   .claude/sessions/ format
   .ay/                         # Framework operational state
     state.json                 #   Project metadata
     tracking/                  #   BOARD, HANDOFFS, locks
@@ -452,6 +459,31 @@ GSD has no retro system. AY Framework's `/retro` computes metrics from git histo
 | Runtime support | 15 runtimes | 6 runtimes (Claude, Cursor, Windsurf, Codex, Trae, Kiro) |
 
 AY Framework covers the same breadth with fewer, smarter commands -- and adds depth that flat command libraries can't match.
+
+<br/>
+
+## Human Guides
+
+After running `npx ay-framework`, a `Human/` directory is installed in your project with offline HTML documentation. Open it in any browser — no internet required.
+
+```bash
+open Human/index.html     # macOS
+xdg-open Human/index.html # Linux
+```
+
+The guides cover:
+
+| Guide | What it covers |
+|:------|:---------------|
+| **Onboarding** | Getting started, session manager tiers (cmux / Codex app / tmux / iTerm2) |
+| **MCP Setup** | Connecting MCP servers, tool permissions |
+| **Autonomous Mode** | How `/go` works, the two human gates, when to intervene |
+| **Janitor Agent** | Background cleanup tasks, lock recovery, drift detection |
+| **Agent Registry** | `.claude/sessions/` format, how agents register themselves |
+
+The index page includes a **light/dark theme toggle** and a "why you matter" section on the philosophy behind human-in-the-loop design.
+
+All docs are self-contained HTML — no build step, no dependencies, no network calls.
 
 <br/>
 

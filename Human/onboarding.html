@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Welcome — ay-framework Onboarding</title>
+<link rel="stylesheet" href="assets/base.css">
+<style>
+/* ── page-specific ── */
+.role-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 22px 0; }
+.role-card {
+  background: var(--glass); border: 1px solid var(--brd);
+  border-radius: var(--radL); padding: 20px; position: relative; overflow: hidden;
+}
+.role-card::before { content:''; position:absolute; top:0;left:0;right:0;height:2px; }
+.role-card.you::before  { background: linear-gradient(90deg, var(--g), var(--gl)); }
+.role-card.them::before { background: linear-gradient(90deg, var(--pd), var(--p)); }
+.role-card h3 { font-size:0.8rem; font-weight:800; margin-bottom:10px; letter-spacing:.04em; text-transform:uppercase; }
+.role-card.you h3  { color:var(--gl); }
+.role-card.them h3 { color:var(--pl); }
+.role-item { display:flex; align-items:flex-start; gap:8px; margin-bottom:7px; font-size:0.81rem; color:var(--t2); }
+.role-item.yes::before { content:'✓'; color:var(--g);  flex-shrink:0; }
+.role-item.no::before  { content:'✗'; color:var(--r);  flex-shrink:0; }
+
+.tool-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; margin:20px 0; }
+.tool-card {
+  background: var(--glass); border:1px solid var(--brd);
+  border-radius:var(--radL); padding:16px; cursor:pointer;
+  transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.tool-card:hover { background: var(--glsH); border-color: var(--brdH); }
+.tool-card.selected { border-color:var(--p); background:rgba(139,92,246,.08); box-shadow:0 0 24px rgba(139,92,246,.12); }
+.tool-icon { font-size:1.4rem; margin-bottom:8px; }
+.tool-name { font-size:0.86rem; font-weight:700; color:var(--t1); margin-bottom:4px; }
+.tool-desc { font-size:0.76rem; color:var(--t3); line-height:1.45; }
+.tool-badge { display:inline-block; margin-top:8px; font-size:0.63rem; font-weight:700; padding:2px 7px; border-radius:6px; }
+.tb-rec    { background:rgba(34,197,94,.1);   color:var(--gl); border:1px solid rgba(34,197,94,.25); }
+.tb-any    { background:rgba(96,165,250,.1);  color:var(--b);  border:1px solid rgba(96,165,250,.25); }
+.tb-simple { background:rgba(255,255,255,.04); color:var(--t3); border:1px solid var(--brd); }
+.tb-codex  { background:rgba(245,158,11,.1);  color:var(--a);  border:1px solid rgba(245,158,11,.25); }
+
+.setup-instr {
+  background:var(--glass); border:1px solid var(--brd);
+  border-radius:var(--radL); padding:16px 18px; margin:12px 0; display:none;
+}
+.setup-instr.visible { display:block; }
+.setup-instr h4 { font-size:0.87rem; font-weight:700; color:var(--t1); margin-bottom:10px; }
+
+.checklist { display:flex; flex-direction:column; gap:8px; margin:16px 0; }
+.chk {
+  display:flex; align-items:center; gap:12px;
+  background:var(--glass); border:1px solid var(--brd); border-radius:var(--rad);
+  padding:12px 14px; cursor:pointer; transition:background .1s, border-color .1s;
+  user-select:none;
+}
+.chk:hover { background:var(--glsH); }
+.chk.done  { border-color:rgba(34,197,94,.35); background:rgba(34,197,94,.06); }
+.chk-box {
+  width:18px; height:18px; border-radius:4px; border:1.5px solid var(--t4);
+  flex-shrink:0; display:flex; align-items:center; justify-content:center;
+  font-size:0.7rem; transition:all .15s; color:transparent;
+}
+.chk.done .chk-box { background:var(--g); border-color:var(--g); color:#052e16; }
+.chk-text { font-size:0.82rem; color:var(--t2); flex:1; line-height:1.45; }
+.chk.done .chk-text { color:var(--gl); }
+.chk-link { font-size:0.73rem; color:var(--pl); white-space:nowrap; }
+.chk-link:hover { color:var(--t1); }
+
+.progress-bar  { height:3px; background:var(--t4); border-radius:3px; overflow:hidden; margin-bottom:24px; }
+.progress-fill { height:100%; background:linear-gradient(90deg,var(--p),var(--g)); border-radius:3px; transition:width .4s; width:0%; }
+
+.chat-demo { display:flex; flex-direction:column; gap:10px; margin:20px 0; }
+.cd-msg { padding:11px 15px; border-radius:12px; font-size:0.82rem; max-width:86%; line-height:1.55; border:1px solid; }
+.cd-you    { background:rgba(34,197,94,.07); border-color:rgba(34,197,94,.2); color:var(--gl); align-self:flex-end; border-bottom-right-radius:3px; }
+.cd-claude { background:rgba(139,92,246,.07); border-color:rgba(139,92,246,.2); color:var(--pl); align-self:flex-start; border-bottom-left-radius:3px; }
+.cd-who { font-size:0.66rem; font-weight:700; display:block; margin-bottom:4px; opacity:.65; text-transform:uppercase; letter-spacing:.06em; }
+
+.big-counter { display:flex; gap:32px; margin:22px 0; flex-wrap:wrap; }
+.counter-item { text-align:center; }
+.counter-num   { font-size:2.6rem; font-weight:900; line-height:1; margin-bottom:4px; letter-spacing:-.04em; }
+.counter-label { font-size:0.69rem; color:var(--t3); text-transform:uppercase; letter-spacing:.1em; }
+
+/* API key cards */
+.api-card {
+  background: var(--glass); border: 1px solid var(--brd);
+  border-radius: var(--radL); overflow: hidden; margin: 14px 0;
+  transition: border-color .2s;
+}
+.api-card:hover { border-color: var(--brdH); }
+.api-header {
+  display: flex; align-items: center; gap: 14px;
+  padding: 18px 20px; border-bottom: 1px solid var(--brd);
+  background: rgba(255,255,255,.015);
+}
+.api-icon  { font-size:1.6rem; flex-shrink:0; }
+.api-info  { flex:1; }
+.api-name  { font-size:0.95rem; font-weight:700; color:var(--t1); margin-bottom:3px; }
+.api-desc  { font-size:0.8rem; color:var(--t2); }
+.api-pill  { font-size:0.67rem; font-weight:700; padding:3px 9px; border-radius:6px; height:fit-content; white-space:nowrap; }
+.api-pill.req { background:rgba(239,68,68,.1); color:#fca5a5; border:1px solid rgba(239,68,68,.25); }
+.api-pill.opt { background:rgba(245,158,11,.1); color:var(--a); border:1px solid rgba(245,158,11,.25); }
+.api-body  { padding:16px 20px; }
+.api-step  { font-size:0.82rem; color:var(--t2); line-height:1.6; margin-bottom:10px; }
+.api-step:last-child { margin-bottom:0; }
+.api-step strong { color:var(--t1); }
+.api-step a { color:var(--pl); }
+.api-step a:hover { color:var(--t1); }
+
+/* model picker */
+.model-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:20px 0; }
+.model-col-label { font-size:0.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.12em; margin-bottom:10px; }
+.model-col-label.op { color:var(--pl); }
+.model-col-label.wk { color:var(--gl); }
+.model-card {
+  background:var(--glass); border:1px solid var(--brd); border-radius:var(--rad);
+  padding:14px 16px; margin-bottom:8px;
+  transition: border-color .15s, background .15s;
+}
+.model-card:last-child { margin-bottom:0; }
+.model-card:hover { background:var(--glsH); border-color:var(--brdH); }
+.model-name  { font-size:0.86rem; font-weight:700; color:var(--t1); font-family:var(--mono); margin-bottom:5px; }
+.model-why   { font-size:0.78rem; color:var(--t2); line-height:1.45; }
+.model-badge { display:inline-block; margin-top:7px; font-size:0.63rem; font-weight:700; padding:2px 7px; border-radius:5px; }
+.mb-best { background:rgba(139,92,246,.1); color:var(--pl); border:1px solid rgba(139,92,246,.25); }
+.mb-alt  { background:rgba(245,158,11,.1); color:var(--a);  border:1px solid rgba(245,158,11,.25); }
+.mb-cost { background:rgba(34,197,94,.1);  color:var(--gl); border:1px solid rgba(34,197,94,.25); }
+.mb-deep { background:rgba(96,165,250,.1); color:var(--b);  border:1px solid rgba(96,165,250,.25); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <a href="index.html">Human Guides</a>
+  <span class="sep">/</span>
+  <span class="current">Onboarding</span>
+  <span class="spacer"></span>
+  <button class="theme-btn" onclick="toggleTheme()" title="Switch to light mode">☀</button>
+</div>
+
+<div class="hero">
+  <div class="glow"></div>
+  <h1>Welcome to ay-framework</h1>
+  <p>Multiple AI agents building software in parallel while you manage priorities and review what ships. Read this once — then you're set for every project.</p>
+  <div class="badges">
+    <span class="badge g">~20 min setup</span>
+    <span class="badge b">Read once</span>
+    <span class="badge v">Your role: product owner, not developer</span>
+  </div>
+</div>
+
+<div class="wrap">
+
+<!-- ── WHAT WAS INSTALLED ── -->
+<div class="section">
+  <div class="sec-label">What just happened</div>
+  <div class="sec-title">What <code>npx ay-framework</code> installed</div>
+  <div class="term">
+    <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div><span class="term-title">Installed in your project</span></div>
+    <div class="term-body">
+<span class="t-green">✓</span> <span class="t-white">.claude/CLAUDE.md</span>        <span class="t-dim">— guide every agent reads on boot</span><br>
+<span class="t-green">✓</span> <span class="t-white">.claude/commands/</span>          <span class="t-dim">— slash commands (/go, /plan, /verify-done…)</span><br>
+<span class="t-green">✓</span> <span class="t-white">.claude/agents/janitor.md</span>  <span class="t-dim">— agent that keeps docs honest</span><br>
+<span class="t-green">✓</span> <span class="t-white">.ay/tracking/BOARD.md</span>      <span class="t-dim">— kanban board (single source of truth)</span><br>
+<span class="t-green">✓</span> <span class="t-white">.ay/tracking/AGENTS.md</span>    <span class="t-dim">— live roster of who is working on what</span><br>
+<span class="t-green">✓</span> <span class="t-white">.ay/tracking/HANDOFFS.md</span>  <span class="t-dim">— async messages between agents</span><br>
+<span class="t-green">✓</span> <span class="t-white">.ay/tracking/DECISIONS.md</span> <span class="t-dim">— architecture choices agents must respect</span><br>
+<span class="t-green">✓</span> <span class="t-white">.git/hooks/</span>                <span class="t-dim">— auto-syncs .ay/ into every git worktree</span>
+    </div>
+  </div>
+  <div class="callout info">
+    <strong>.ay/ is the nervous system.</strong> Never committed to git. Every agent — on any branch or worktree — reads the same BOARD.md and HANDOFFS.md. One source of truth, always local.
+  </div>
+</div>
+
+<!-- ── YOUR ROLE ── -->
+<div class="section">
+  <div class="sec-label">Your role</div>
+  <div class="sec-title">You are the product owner — not the developer</div>
+  <div class="sec-sub">You stop writing code and start directing. Agents build, test, fix, and commit. You decide what matters and review what ships.</div>
+
+  <div class="role-grid">
+    <div class="role-card you">
+      <h3>✓ You do</h3>
+      <div class="role-item yes">Say what to build (one sentence)</div>
+      <div class="role-item yes">Answer plan-phase questions once</div>
+      <div class="role-item yes">Provide credentials when asked</div>
+      <div class="role-item yes">Make decisions agents can't make alone</div>
+      <div class="role-item yes">Review PRs and approve what ships</div>
+    </div>
+    <div class="role-card them">
+      <h3>✗ Agents handle</h3>
+      <div class="role-item no">Writing and committing code</div>
+      <div class="role-item no">Running tests and debugging</div>
+      <div class="role-item no">Creating pull requests</div>
+      <div class="role-item no">Updating BOARD.md and logs</div>
+      <div class="role-item no">Coordinating between themselves</div>
+    </div>
+  </div>
+
+  <div class="big-counter">
+    <div class="counter-item">
+      <div class="counter-num" style="color:var(--gl)">2</div>
+      <div class="counter-label">Approvals per feature set</div>
+    </div>
+    <div class="counter-item">
+      <div class="counter-num" style="color:var(--b)">~20</div>
+      <div class="counter-label">Minutes of your active time</div>
+    </div>
+    <div class="counter-item">
+      <div class="counter-num" style="color:var(--pl)">3×</div>
+      <div class="counter-label">Faster than sequential dev</div>
+    </div>
+    <div class="counter-item">
+      <div class="counter-num" style="color:var(--a)">0</div>
+      <div class="counter-label">Lines of code you write</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── API KEYS ── -->
+<div class="section">
+  <div class="sec-label">Before anything — one-time credentials</div>
+  <div class="sec-title">API keys: what you need and where to get them</div>
+  <div class="sec-sub">Agents are real AI processes. They need API keys. Get these once, set them once — every future project inherits them automatically.</div>
+
+  <div class="api-card">
+    <div class="api-header">
+      <div class="api-icon">🤖</div>
+      <div class="api-info">
+        <div class="api-name">Anthropic API Key</div>
+        <div class="api-desc">Powers Claude Code — the engine behind every agent in this system.</div>
+      </div>
+      <div class="api-pill req">Required</div>
+    </div>
+    <div class="api-body">
+      <div class="api-step"><strong>1. Get your key</strong> → <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com → API Keys → Create Key</a></div>
+      <div class="api-step"><strong>2. Add to your shell</strong> (add to <code>~/.zshrc</code> or <code>~/.bashrc</code>):</div>
+      <div class="term" style="margin:8px 0 12px">
+        <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div></div>
+        <button class="copy-btn" data-copy="export ANTHROPIC_API_KEY=sk-ant-your-key-here">Copy</button>
+        <div class="term-body"><span class="t-prompt">$</span> <span class="t-white">export ANTHROPIC_API_KEY=<span class="t-amber">sk-ant-your-key-here</span></span></div>
+      </div>
+      <div class="api-step"><strong>Or use OAuth</strong> — run <code>claude</code> and it walks you through browser login. No key file needed.</div>
+    </div>
+  </div>
+
+  <div class="api-card">
+    <div class="api-header">
+      <div class="api-icon">⚡</div>
+      <div class="api-info">
+        <div class="api-name">OpenAI API Key — for Codex CLI</div>
+        <div class="api-desc">Required if using <strong>OpenAI Codex CLI</strong> as an operator or worker agent. Codex CLI is an AI coding agent — like Claude Code but from OpenAI. It runs <em>inside</em> your session manager (cmux/tmux), it doesn't replace it.</div>
+      </div>
+      <div class="api-pill opt">Optional</div>
+    </div>
+    <div class="api-body">
+      <div class="api-step"><strong>What is Codex CLI?</strong> OpenAI's terminal AI agent. It reads files, runs bash commands, edits code — the same things Claude Code does. You run it in a terminal pane just like <code>claude</code>. The session manager (cmux, tmux) is still what gives the operator eyes and control over Codex sessions — Codex itself has no session-level API.</div>
+      <div class="api-step"><strong>1. Get your key</strong> → <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com → API Keys → Create</a></div>
+      <div class="api-step"><strong>2. Install and configure:</strong></div>
+      <div class="term" style="margin:8px 0 12px">
+        <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div></div>
+        <button class="copy-btn" data-copy="npm install -g @openai/codex">Copy</button>
+        <div class="term-body">
+<span class="t-prompt">$</span> <span class="t-white">npm install -g @openai/codex</span><br>
+<span class="t-prompt">$</span> <span class="t-white">export OPENAI_API_KEY=<span class="t-amber">sk-your-key-here</span></span>
+        </div>
+      </div>
+      <div class="api-step"><strong>3. Run it in a pane:</strong> <code>codex</code> — same as running <code>claude</code>. The cmux or tmux operator can then <code>read-screen</code> / <code>send-keys</code> into that pane to babysit it just like any Claude worker.</div>
+    </div>
+  </div>
+
+  <div class="callout power">
+    <strong>The mental model:</strong> Claude Code and Codex CLI are the <em>AI agents</em> (the brains). cmux and tmux are the <em>session layer</em> (the eyes and hands). You need both. The operator uses the session layer's API to monitor and control whichever AI is running in each pane.
+  </div>
+</div>
+
+<!-- ── MODEL SELECTION ── -->
+<div class="section">
+  <div class="sec-label">Model choice — performance vs cost</div>
+  <div class="sec-title">Which model for operator vs workers</div>
+  <div class="sec-sub">The operator orchestrates and reasons about the whole project — use the most capable model. Workers execute scoped tasks — balance quality and cost based on complexity.</div>
+
+  <div class="model-grid">
+    <div>
+      <div class="model-col-label op">⚡ Operator (conductor)</div>
+      <div class="model-card">
+        <div class="model-name">claude-fable-5</div>
+        <div class="model-why">Best reasoning for orchestration — plan decomposition, drift detection, PR creation, unblocking agents, long context.</div>
+        <div class="model-badge mb-best">Best for operator</div>
+      </div>
+      <div class="model-card">
+        <div class="model-name">codex-5.6-sol</div>
+        <div class="model-why">OpenAI Codex CLI model. Fast operator with strong terminal session control. Good if you prefer OpenAI or want to drive Claude workers from Codex.</div>
+        <div class="model-badge mb-alt">Codex alternative</div>
+      </div>
+    </div>
+    <div>
+      <div class="model-col-label wk">🛠 Workers (agents)</div>
+      <div class="model-card">
+        <div class="model-name">claude-sonnet-4-6</div>
+        <div class="model-why">Default sweet spot. Fast, capable, cost-effective for most tasks — UI components, API routes, standard features.</div>
+        <div class="model-badge mb-cost">Default worker</div>
+      </div>
+      <div class="model-card">
+        <div class="model-name">claude-opus-4-8</div>
+        <div class="model-why">Deep reasoning for complex tasks — tricky architecture, security, hard debugging. Slower and costs more; worth it for hard problems.</div>
+        <div class="model-badge mb-deep">Complex tasks</div>
+      </div>
+      <div class="model-card">
+        <div class="model-name">codex-5.6-tera</div>
+        <div class="model-why">OpenAI's most powerful Codex model. Strong at code generation and testing. Use as a Codex worker in mixed-AI swarms.</div>
+        <div class="model-badge mb-alt">Codex worker</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="term">
+    <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div><span class="term-title">Set model per session</span></div>
+    <div class="term-body">
+<span class="t-dim"># Operator — Fable for orchestration</span><br>
+<span class="t-prompt">$</span> <span class="t-white">claude --model claude-fable-5</span><br>
+<br>
+<span class="t-dim"># Worker — Opus 4.8 for a hard task</span><br>
+<span class="t-prompt">$</span> <span class="t-white">claude --model claude-opus-4-8</span><br>
+<br>
+<span class="t-dim"># Codex worker in a mixed swarm</span><br>
+<span class="t-prompt">$</span> <span class="t-white">codex --model codex-5.6-tera</span>
+    </div>
+  </div>
+</div>
+
+<!-- ── SESSION MANAGER ── -->
+<div class="section">
+  <div class="sec-label">Step 1 of 3 — Critical choice</div>
+  <div class="sec-title">Session manager: view-only vs full control</div>
+  <div class="sec-sub">This is the most important setup decision. For the operator to truly babysit agents — read their screen, send input, answer permission prompts, restart stuck ones — the terminal app must expose a <strong>native CLI or API</strong>. Without it, the operator is blind and you have to monitor manually.</div>
+
+  <div class="callout danger">
+    <strong>Without a control API:</strong> The operator can coordinate through <code>.ay/</code> files but cannot see what agents are doing, cannot answer their permission prompts, and cannot restart a stuck agent. You'd have to babysit manually.
+  </div>
+
+  <!-- ── Zero-config agent visibility ── -->
+  <div class="callout power" style="margin-bottom:0">
+    <strong>Zero-config visibility (always available):</strong> Claude Code writes a live session file for every running agent at <code>~/.claude/sessions/&lt;pid&gt;.json</code> — session ID, working directory, status, start time. The operator can read these with zero setup, even before you pick a session manager. <a href="#claude-sessions" style="color:var(--pl)">↓ See below</a>
+  </div>
+
+  <!-- Two-tier tool grid -->
+  <div class="sec-label" style="margin-top:28px;">✓ Full control — operator can read screen, send input, answer prompts</div>
+
+  <div class="tool-grid" style="margin-top:10px;">
+    <div class="tool-card" onclick="selectTool('cmux', this)">
+      <div class="tool-icon">📟</div>
+      <div class="tool-name">cmux</div>
+      <div class="tool-desc">Native macOS terminal. Full CLI + Unix socket API. <code>cmux read-screen</code>, <code>cmux send</code>, <code>cmux send-key</code> — sees every pane, answers permission prompts, spawns splits, color-codes status in sidebar.</div>
+      <div class="tool-badge tb-rec">Best — richest API</div>
+    </div>
+    <div class="tool-card" onclick="selectTool('codex-app', this)">
+      <div class="tool-icon">🔮</div>
+      <div class="tool-name">Codex app</div>
+      <div class="tool-desc">Native macOS coding session manager. Has native OS-level access to terminal sessions — reads output, sends input, sees all running processes and their details. Works alongside Claude Code agents.</div>
+      <div class="tool-badge tb-codex">Native session control</div>
+    </div>
+    <div class="tool-card" onclick="selectTool('tmux', this)">
+      <div class="tool-icon">⬛</div>
+      <div class="tool-name">tmux</div>
+      <div class="tool-desc">Built-in CLI for session control. <code>tmux capture-pane</code> reads any pane. <code>tmux send-keys</code> types into any pane. Works over SSH. The operator calls these via Bash tool.</div>
+      <div class="tool-badge tb-any">Full control</div>
+    </div>
+    <div class="tool-card" onclick="selectTool('iterm', this)">
+      <div class="tool-icon">🖥️</div>
+      <div class="tool-name">iTerm2</div>
+      <div class="tool-desc">AppleScript + Python scripting API. Operator can send keystrokes and read content. More limited than cmux/tmux. Best paired with tmux running inside it.</div>
+      <div class="tool-badge tb-any">Partial control</div>
+    </div>
+  </div>
+
+  <div class="sec-label" style="margin-top:24px;">○ View only — you watch manually, no programmatic operator control</div>
+
+  <div class="tool-grid" style="margin-top:10px;opacity:0.7;">
+    <div class="tool-card" onclick="selectTool('vscode', this)">
+      <div class="tool-icon">🔷</div>
+      <div class="tool-name">VS Code terminals</div>
+      <div class="tool-desc">No external terminal control API. You can see agents but the operator cannot read their screens or send them keystrokes. Manual babysitting only.</div>
+      <div class="tool-badge tb-simple">View only</div>
+    </div>
+    <div class="tool-card" onclick="selectTool('warp', this)">
+      <div class="tool-icon">🌊</div>
+      <div class="tool-name">Warp</div>
+      <div class="tool-desc">No external control API currently. Good-looking terminal but the operator cannot programmatically interact with agent sessions inside it.</div>
+      <div class="tool-badge tb-simple">View only</div>
+    </div>
+    <div class="tool-card" onclick="selectTool('windows', this)">
+      <div class="tool-icon">🪟</div>
+      <div class="tool-name">Separate windows</div>
+      <div class="tool-desc">One window per agent. Use Mission Control to see them all. No control API at all — fully manual. Fine for getting started, but you'll outgrow it fast.</div>
+      <div class="tool-badge tb-simple">Manual only</div>
+    </div>
+  </div>
+
+  <!-- Expanded instructions -->
+  <div class="setup-instr" id="instr-cmux">
+    <h4>cmux — full operator control</h4>
+    <div class="term">
+      <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div><span class="term-title">What the operator can do via cmux CLI</span></div>
+      <div class="term-body">
+<span class="t-dim"># Spawn a new agent split automatically</span><br>
+<span class="t-prompt">$</span> <span class="t-white">cmux new-split right --workspace workspace:1</span><br>
+<span class="t-prompt">$</span> <span class="t-white">cmux send --workspace workspace:1 --surface surface:3 "claude --model claude-opus-4-8"</span><br>
+<span class="t-prompt">$</span> <span class="t-white">cmux send-key --workspace workspace:1 --surface surface:3 "enter"</span><br>
+<br>
+<span class="t-dim"># Read an agent's screen (operator checks if it's working or stuck)</span><br>
+<span class="t-prompt">$</span> <span class="t-white">cmux read-screen --workspace workspace:1 --surface surface:3 --lines 20</span><br>
+<br>
+<span class="t-dim"># Answer a permission prompt (agent is waiting for approval)</span><br>
+<span class="t-prompt">$</span> <span class="t-white">cmux send --surface surface:3 "1"</span>  <span class="t-dim"># "1" = Yes</span><br>
+<br>
+<span class="t-dim"># Color-code agent status in the sidebar</span><br>
+<span class="t-prompt">$</span> <span class="t-white">cmux workspace-action --action set-color --color Red --workspace workspace:2</span>
+      </div>
+    </div>
+    <div class="callout info">cmux also exposes a <strong>Unix socket API</strong> at <code>/tmp/cmux.sock</code> for raw JSON control — the same API used by the cmux-agent-manager skill that ships with ay-framework.</div>
+  </div>
+
+  <div class="setup-instr" id="instr-codex-app">
+    <h4>Codex app — native macOS session control</h4>
+    <div class="term">
+      <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div><span class="term-title">Codex app — native session access</span></div>
+      <div class="term-body">
+<span class="t-dim"># Codex app has native OS-level access to terminal sessions</span><br>
+<span class="t-dim"># It can see all running processes, read their output, and send input</span><br>
+<span class="t-dim"># This makes it usable as a session layer — similar to cmux</span><br>
+<br>
+<span class="t-dim"># The operator running inside Codex can inspect any agent session:</span><br>
+<span class="t-dim"># - See what every claude process is doing right now</span><br>
+<span class="t-dim"># - Read their screen output natively (no tmux needed)</span><br>
+<span class="t-dim"># - Send keystrokes to answer permission prompts</span><br>
+<br>
+<span class="t-dim"># Combine with .claude/sessions/ for full fleet visibility:</span><br>
+<span class="t-prompt">$</span> <span class="t-white">ls ~/.claude/sessions/           </span><span class="t-dim"># list every running claude</span><br>
+<span class="t-prompt">$</span> <span class="t-white">cat ~/.claude/sessions/12345.json </span><span class="t-dim"># read that agent's status + cwd</span>
+      </div>
+    </div>
+    <div class="callout power">Codex app + <code>.claude/sessions/</code> gives the operator both visual terminal control AND Claude-native session metadata for every running agent — no extra tooling needed.</div>
+  </div>
+
+  <div class="setup-instr" id="instr-tmux">
+    <h4>tmux — scriptable session control</h4>
+    <div class="term">
+      <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div><span class="term-title">What the operator can do via tmux CLI</span></div>
+      <div class="term-body">
+<span class="t-dim"># Start a named session and split into panes</span><br>
+<span class="t-prompt">$</span> <span class="t-white">tmux new-session -s myproject -d</span><br>
+<span class="t-prompt">$</span> <span class="t-white">tmux split-window -h -t myproject    </span><span class="t-dim"># add worker pane</span><br>
+<br>
+<span class="t-dim"># Read any pane's output (operator checks what agent is doing)</span><br>
+<span class="t-prompt">$</span> <span class="t-white">tmux capture-pane -t myproject:0.1 -p -S -100</span><br>
+<br>
+<span class="t-dim"># Send a message to an agent (e.g. answer permission prompt)</span><br>
+<span class="t-prompt">$</span> <span class="t-white">tmux send-keys -t myproject:0.1 "1" Enter</span><br>
+<br>
+<span class="t-dim"># Detach and reattach later (agents keep running)</span><br>
+<span class="t-prompt">$</span> <span class="t-white">tmux detach  </span><span class="t-dim"># Ctrl+B D</span><br>
+<span class="t-prompt">$</span> <span class="t-white">tmux attach -t myproject</span>
+      </div>
+    </div>
+    <div class="callout info">tmux works over SSH — run agents on a remote server, detach, come back later. The operator reads pane output using <code>capture-pane</code> via Bash tool.</div>
+  </div>
+
+  <div class="setup-instr" id="instr-iterm">
+    <h4>iTerm2 — AppleScript control (limited)</h4>
+    <div class="term">
+      <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div></div>
+      <div class="term-body">
+<span class="t-dim"># Send a keystroke to a specific iTerm2 session via osascript</span><br>
+<span class="t-prompt">$</span> <span class="t-white">osascript -e 'tell app "iTerm2" to tell current window to tell current session to write text "1"'</span><br>
+<br>
+<span class="t-dim"># Reading content requires the Python scripting API — more complex</span><br>
+<span class="t-dim"># Tip: use tmux INSIDE iTerm2 for full control via tmux CLI</span>
+      </div>
+    </div>
+    <div class="callout warn">iTerm2 scripting works but is complex to target specific panes. Running <strong>tmux inside iTerm2</strong> gives you the best of both — iTerm2's visuals + tmux's CLI control API.</div>
+  </div>
+
+  <div class="setup-instr" id="instr-vscode">
+    <h4>VS Code — view only</h4>
+    <p style="font-size:0.83rem;color:var(--t2);margin-top:8px;">There is no external API to read VS Code terminal output or send keystrokes programmatically. You can watch agents work but the operator cannot babysit them. Run tmux inside VS Code's terminal to get full scripting control.</p>
+  </div>
+
+  <div class="setup-instr" id="instr-warp">
+    <h4>Warp — view only</h4>
+    <p style="font-size:0.83rem;color:var(--t2);margin-top:8px;">Warp currently has no external terminal control API. Great for human use but the operator cannot read agent screens or send them input. Use tmux inside Warp for scripting control.</p>
+  </div>
+
+  <div class="setup-instr" id="instr-windows">
+    <h4>Separate windows — manual only</h4>
+    <p style="font-size:0.83rem;color:var(--t2);margin-top:8px;">No control API. You manually check each window. Fine to get started and understand how the system works — but once you run 4+ agents, you'll want cmux or tmux so the operator can monitor and babysit autonomously.</p>
+  </div>
+
+  <div class="callout power" style="margin-top:14px;">
+    <strong>Recommendation:</strong> Use <strong>cmux</strong> or <strong>Codex app</strong> on macOS — purpose-built for this. Use <strong>tmux</strong> on Linux/SSH. Both work out of the box with ay-framework's operator templates.
+  </div>
+
+  <!-- ── .claude/sessions ── -->
+  <div id="claude-sessions" style="margin-top:40px">
+    <div class="sec-label">Always available — no setup required</div>
+    <div class="sec-title" style="font-size:1.3rem">Reading <code>~/.claude/sessions/</code></div>
+    <p style="font-size:0.87rem;color:var(--t2);line-height:1.65;max-width:580px;margin:10px 0 16px">Claude Code writes a live JSON file for every running <code>claude</code> process on your machine. The operator reads these to know exactly which agents are active, what directory they're in, and their current status — without any terminal manager at all.</p>
+
+    <div class="term">
+      <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div><span class="term-title">~/.claude/sessions/ — native Claude agent registry</span></div>
+      <div class="term-body">
+<span class="t-dim"># List every running claude process on this machine</span><br>
+<span class="t-prompt">$</span> <span class="t-white">ls ~/.claude/sessions/</span><br>
+<span class="t-dim">12345.json  12788.json  13001.json  13042.json</span><br>
+<br>
+<span class="t-dim"># Read one agent's details</span><br>
+<span class="t-prompt">$</span> <span class="t-white">cat ~/.claude/sessions/12345.json</span><br>
+<span class="t-green">{</span><br>
+<span class="t-white">  "session_id": "abc-xyz-123",</span><br>
+<span class="t-white">  "pid": 12345,</span><br>
+<span class="t-white">  "cwd": "/Users/walid/project",</span><br>
+<span class="t-white">  "status": "active",</span><br>
+<span class="t-white">  "started_at": "2026-07-12T14:30:00Z"</span><br>
+<span class="t-green">}</span><br>
+<br>
+<span class="t-dim"># See ALL agents — status + working directory in one shot</span><br>
+<span class="t-prompt">$</span> <span class="t-white">for f in ~/.claude/sessions/*.json; do</span><br>
+<span class="t-white">    jq -r '"PID \(.pid): \(.cwd) [\(.status)]"' "$f"</span><br>
+<span class="t-white">  done</span><br>
+<span class="t-green">PID 12345: /Users/walid/project/frontend [active]</span><br>
+<span class="t-green">PID 12788: /Users/walid/project/api [active]</span><br>
+<span class="t-amber">PID 13001: /Users/walid/project/auth [idle]</span><br>
+<span class="t-dim">PID 13042: /Users/walid/project/tests [ended]</span>
+      </div>
+    </div>
+
+    <div class="callout info">
+      The operator runs this as a <strong>fleet-scan</strong> — reads all session files, matches PIDs to their terminal panes (via cmux/tmux), and gets a full picture of the swarm without asking any agent. Stale files (no running process for that PID) signal a crashed or finished agent.
+    </div>
+
+    <div class="callout success">
+      <strong>The full stack:</strong> <code>.claude/sessions/</code> tells you <em>who is running and where</em>. cmux/tmux tells you <em>what their screen shows right now</em> and lets you <em>send them input</em>. Use both together.
+    </div>
+  </div>
+</div>
+
+<!-- ── MCP SETUP ── -->
+<div class="section">
+  <div class="sec-label">Step 2 of 3 — One-time setup</div>
+  <div class="sec-title">MCPs so agents can test their own work</div>
+  <div class="sec-sub">Without MCPs, agents write code and hand it to you to test. With MCPs they open a browser, fill forms, call APIs, and verify DB state — fully autonomous.</div>
+
+  <div class="compare">
+    <div class="compare-side before">
+      <div class="compare-header">❌ Without MCPs</div>
+      <div class="compare-body" style="font-size:0.82rem;color:var(--t2);line-height:1.6">
+        Agent: "I built the login page, please test it."<br><br>
+        You: open browser → test → find bug → tell agent → wait → repeat.<br><br>
+        Your time: involved in every iteration.
+      </div>
+    </div>
+    <div class="compare-side after">
+      <div class="compare-header">✓ With MCPs</div>
+      <div class="compare-body" style="font-size:0.82rem;color:var(--t2);line-height:1.6">
+        Agent builds login → opens Playwright browser → fills form → confirms redirect → queries DB for session → marks done with test evidence.<br><br>
+        Your time: review a one-page report.
+      </div>
+    </div>
+  </div>
+  <div class="callout success" style="margin-top:14px;">
+    <strong>Takes ~15 minutes. Do it once.</strong> Every agent in every future project gets browser control, API testing, and DB verification automatically. <a href="setup-mcps.html" style="color:var(--gl);font-weight:700">→ MCP Setup Guide</a>
+  </div>
+</div>
+
+<!-- ── FIRST CONVERSATION ── -->
+<div class="section">
+  <div class="sec-label">Step 3 of 3</div>
+  <div class="sec-title">Your first conversation</div>
+  <div class="sec-sub">Open Claude (or Codex) in your project folder. Two messages from you — then step away.</div>
+
+  <div class="chat-demo">
+    <div class="cd-msg cd-you">
+      <span class="cd-who">You</span>
+      Build me a project management tool — tasks, assignments, due dates, Slack notifications.
+    </div>
+    <div class="cd-msg cd-claude">
+      <span class="cd-who">Operator</span>
+      Got it. Before spawning agents, I need your answers upfront. Answer now — nothing blocks later.<br><br>
+      <strong>Stack:</strong> Next.js / React / Vue / Svelte?<br>
+      <strong>DB:</strong> Supabase / PlanetScale / Prisma+Postgres?<br>
+      <strong>Auth:</strong> Supabase Auth / Clerk / NextAuth?<br>
+      <strong>TypeScript:</strong> yes / no? <strong>Deploy:</strong> Vercel / Railway?
+    </div>
+    <div class="cd-msg cd-you">
+      <span class="cd-who">You</span>
+      Next.js 14, Supabase, TypeScript, Supabase Auth. Vercel.
+    </div>
+    <div class="cd-msg cd-claude">
+      <span class="cd-who">Operator</span>
+      Written to DECISIONS.md — no agent will ever ask you these again.<br><br>
+      Creating 19 tasks across 4 agents. Spawning now. One thing needs you: Supabase URL + anon key → drop in <code>.env.local</code>. Starting the 12 tasks that don't need credentials while you grab those.
+    </div>
+  </div>
+  <div class="callout success">
+    <strong>That's the entire conversation.</strong> Two messages from you. The operator writes DECISIONS.md, spawns agents, unblocks on credential issues, monitors for drift — all without you.
+  </div>
+</div>
+
+<!-- ── CHECKLIST ── -->
+<div class="section">
+  <div class="sec-label">Track your progress</div>
+  <div class="sec-title">Setup checklist — do this once per machine</div>
+  <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+  <div class="checklist">
+    <div class="chk" onclick="toggleChk(this)">
+      <div class="chk-box"></div>
+      <div class="chk-text"><strong>Get your Anthropic API key</strong> — console.anthropic.com → API Keys, or log in via <code>claude</code> OAuth</div>
+      <a class="chk-link" href="https://console.anthropic.com/settings/keys" target="_blank">Get key →</a>
+    </div>
+    <div class="chk" onclick="toggleChk(this)">
+      <div class="chk-box"></div>
+      <div class="chk-text"><strong>Install Claude Code</strong> — <code>npm install -g @anthropic/claude-code</code></div>
+    </div>
+    <div class="chk" onclick="toggleChk(this)">
+      <div class="chk-box"></div>
+      <div class="chk-text"><strong>Optional: Codex CLI</strong> — <code>npm install -g @openai/codex</code> + OpenAI key, for mixed-AI swarms or Codex as operator</div>
+    </div>
+    <div class="chk" onclick="toggleChk(this)">
+      <div class="chk-box"></div>
+      <div class="chk-text"><strong>Run <code>npx ay-framework</code></strong> in your project folder (you did this)</div>
+    </div>
+    <div class="chk" onclick="toggleChk(this)">
+      <div class="chk-box"></div>
+      <div class="chk-text"><strong>Choose your session manager</strong> — cmux, Codex CLI session control, iTerm2, tmux, VS Code, or separate windows</div>
+    </div>
+    <div class="chk" onclick="toggleChk(this)">
+      <div class="chk-box"></div>
+      <div class="chk-text"><strong>Set up MCPs</strong> — Playwright + Supabase MCP. One-time setup.</div>
+      <a class="chk-link" href="setup-mcps.html">Setup →</a>
+    </div>
+    <div class="chk" onclick="toggleChk(this)">
+      <div class="chk-box"></div>
+      <div class="chk-text"><strong>Open Claude Code in your project</strong> — <code>cd your-project && claude</code></div>
+    </div>
+    <div class="chk" onclick="toggleChk(this)">
+      <div class="chk-box"></div>
+      <div class="chk-text"><strong>Brief the operator</strong> — one sentence, answer plan questions, provide credentials, step away</div>
+    </div>
+  </div>
+  <div id="completionMsg" style="display:none;" class="callout success">
+    <strong>You're set up.</strong> From here: brief → step away → review. That's the whole loop.
+  </div>
+</div>
+
+<!-- ── EVERY RUN ── -->
+<div class="section">
+  <div class="sec-label">Every project from here</div>
+  <div class="sec-title">The recurring loop</div>
+  <div class="quick-steps">
+    <div class="qs">
+      <div class="qs-num n1">1</div>
+      <div class="qs-body">
+        <h3>Brief the operator</h3>
+        <p>Open Claude Code, say what you want. Answer plan-phase questions. Provide credentials. 5 minutes total.</p>
+      </div>
+    </div>
+    <div class="qs">
+      <div class="qs-num n2">2</div>
+      <div class="qs-body">
+        <h3>Step away</h3>
+        <p>Agents build, test themselves via MCPs, coordinate through <code>.ay/</code>, clean up their own docs. The janitor keeps BOARD.md accurate.</p>
+      </div>
+    </div>
+    <div class="qs">
+      <div class="qs-num n3">3</div>
+      <div class="qs-body">
+        <h3>Handle escalations if any</h3>
+        <p>If a credential is missing, <code>BLOCKERS.md</code> has a clean list of what needs you. Agents pivoted to other tasks in the meantime.</p>
+      </div>
+    </div>
+    <div class="qs">
+      <div class="qs-num n4">4</div>
+      <div class="qs-body">
+        <h3>Review the report</h3>
+        <p><code>cat .ay/tracking/REPORT.md</code> — what was built, test results, open PRs, what's still blocked. 10–15 minutes.</p>
+      </div>
+    </div>
+    <div class="qs">
+      <div class="qs-num n5">5</div>
+      <div class="qs-body">
+        <h3>Merge what ships</h3>
+        <p><code>gh pr list</code> — review, merge what looks right, ask agents to fix what doesn't.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── LINKS ── -->
+<div class="section">
+  <div class="sec-label">Keep reading</div>
+  <div class="sec-title">Next guides</div>
+  <div class="guide-grid">
+    <a class="guide-card purple" href="setup-mcps.html">
+      <div class="card-icon">🔌</div>
+      <div class="card-title">MCP Setup</div>
+      <div class="card-desc">Most important one-time setup. Agents test their own work autonomously instead of asking you.</div>
+      <div class="card-tags"><span class="tag">Playwright</span><span class="tag">Supabase</span><span class="tag">Email</span></div>
+    </a>
+    <a class="guide-card green" href="autonomous-mode.html">
+      <div class="card-icon">🤖</div>
+      <div class="card-title">Autonomous Mode</div>
+      <div class="card-desc">What happens minute-by-minute while you're away. What reports look like. Your return ritual.</div>
+      <div class="card-tags"><span class="tag">Self-testing</span><span class="tag">Reports</span></div>
+    </a>
+    <a class="guide-card red" href="janitor-agent.html">
+      <div class="card-icon">🧹</div>
+      <div class="card-title">Janitor Agent</div>
+      <div class="card-desc">Agents lie about being done. The janitor checks actual git commits and corrects BOARD.md.</div>
+      <div class="card-tags"><span class="tag">Accuracy</span><span class="tag">BOARD.md</span></div>
+    </a>
+    <a class="guide-card amber" href="../lifecycle-demo.html">
+      <div class="card-icon">🔄</div>
+      <div class="card-title">Agent Lifecycle</div>
+      <div class="card-desc">Operator talking to each agent in their terminals, error handling, verifier pattern — all visual.</div>
+      <div class="card-tags"><span class="tag">Operator</span><span class="tag">Errors</span></div>
+    </a>
+  </div>
+</div>
+
+</div><!-- /wrap -->
+
+<hr>
+<footer><a href="index.html">← All Human Guides</a></footer>
+
+<script src="assets/copy.js"></script>
+<script>
+function selectTool(name, card) {
+  document.querySelectorAll('.tool-card').forEach(c => c.classList.remove('selected'));
+  document.querySelectorAll('.setup-instr').forEach(i => i.classList.remove('visible'));
+  if (window._tool === name) { window._tool = null; return; }
+  card.classList.add('selected');
+  const el = document.getElementById('instr-' + name);
+  if (el) el.classList.add('visible');
+  window._tool = name;
+}
+function toggleChk(el) {
+  el.classList.toggle('done');
+  el.querySelector('.chk-box').textContent = el.classList.contains('done') ? '✓' : '';
+  const total = document.querySelectorAll('.chk').length;
+  const done  = document.querySelectorAll('.chk.done').length;
+  document.getElementById('progressFill').style.width = (done / total * 100) + '%';
+  document.getElementById('completionMsg').style.display = done === total ? 'block' : 'none';
+}
+</script>
+</body>
+</html>

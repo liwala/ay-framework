@@ -50,7 +50,33 @@ For each blocked task:
 
 Report any unblocked tasks to the human.
 
-## Step 5: Log to AGENTS-LOG
+## Step 5: Write HANDOFF (validated)
+
+Compose a HANDOFF entry for the next agents in the canonical schema (required
+fields: `To`, `From`, `Task`, `Date`, `Summary`; optional `Detail`):
+
+```
+---
+To: {target-agent or "all"}
+From: {agent-name}
+Task: {N}
+Date: {YYYY-MM-DD HH:MM}
+Summary: {one-line summary of what changed and why it matters}
+Detail: {gotchas, API discoveries, what downstream agents must know}
+---
+```
+
+Before appending it to `.ay/tracking/HANDOFFS.md`, validate it through the gate:
+
+```bash
+printf '%s' "$ENTRY" | bin/ayf-validate-handoff.sh -
+```
+
+If the validator exits non-zero, it prints the missing/invalid fields. Fix the
+entry and re-validate. **Do not write an entry that fails validation.** Only
+append to `HANDOFFS.md` once the validator exits 0.
+
+## Step 6: Log to AGENTS-LOG
 
 Append to `.ay/tracking/AGENTS-LOG.md`:
 
@@ -64,7 +90,7 @@ Append to `.ay/tracking/AGENTS-LOG.md`:
 - Learnings: {count of entries added to HANDOFFS or learnings.jsonl}
 ```
 
-## Step 6: Log to CHANGELOG
+## Step 7: Log to CHANGELOG
 
 Append to `.ay/tracking/CHANGELOG.md` under the current date heading (create the heading if it does not exist):
 
@@ -72,7 +98,7 @@ Append to `.ay/tracking/CHANGELOG.md` under the current date heading (create the
 - Task {N}: {one-line summary of what was delivered}
 ```
 
-## Step 7: Report
+## Step 8: Report
 
 Show the human:
 - Task {N} marked DONE

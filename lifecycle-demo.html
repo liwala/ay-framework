@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ay-framework — Agent Lifecycle & Operator Conversations</title>
+<link rel="stylesheet" href="Human/assets/base.css">
+<style>
+/* ── Tab nav (demo-specific) ── */
+.tabs {
+  display: flex; gap: 2px;
+  background: var(--bg1);
+  border-bottom: 1px solid var(--brd);
+  padding: 0 24px;
+  position: sticky; top: 52px; z-index: 90;
+  overflow-x: auto;
+}
+.tab {
+  padding: 14px 20px;
+  font-size: 0.82rem; font-weight: 600;
+  color: var(--t3); cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -2px; white-space: nowrap;
+  transition: color 0.15s;
+}
+.tab:hover { color: var(--t2); }
+.tab.active { color: var(--t1); border-bottom-color: var(--p); }
+.tab .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+
+/* ── Scenes ── */
+.scene { display: none; }
+.scene.active { display: block; }
+
+/* ── Hero banner (scene-level) ── */
+.banner {
+  background: linear-gradient(135deg, var(--bg1) 0%, var(--bg2) 100%);
+  padding: 40px 32px 32px;
+  border-bottom: 1px solid var(--brd);
+}
+.banner h1 {
+  font-size: 1.6rem; font-weight: 800;
+  background: linear-gradient(90deg, var(--pl), var(--b));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  margin-bottom: 6px;
+}
+.banner p { color: var(--t2); font-size: 0.9rem; max-width: 680px; }
+
+/* ── CMUX workspace ── */
+.cmux-frame {
+  background: var(--bg);
+  border: 1px solid var(--brd);
+  border-radius: var(--radL);
+  overflow: hidden;
+  margin: 20px 0;
+}
+.cmux-titlebar {
+  background: var(--bg1);
+  padding: 10px 16px;
+  display: flex; align-items: center; gap: 8px;
+  border-bottom: 1px solid var(--brd);
+}
+.cmux-dots { display: flex; gap: 5px; }
+.cmux-title { color: var(--t3); font-size: 0.75rem; margin-left: 10px; font-family: var(--mono); }
+.ws-badge {
+  margin-left: auto; padding: 2px 8px;
+  border-radius: 4px; font-size: 0.68rem; font-weight: 700;
+  background: rgba(139,92,246,0.12); color: var(--pl); border: 1px solid rgba(139,92,246,0.28);
+}
+
+.cmux-body { display: flex; min-height: 520px; }
+
+/* left sidebar */
+.cmux-sidebar {
+  width: 180px; flex-shrink: 0;
+  background: var(--bg1);
+  border-right: 1px solid var(--brd);
+  padding: 12px 0;
+}
+.sidebar-title {
+  font-size: 0.65rem; font-weight: 700; color: var(--t4);
+  text-transform: uppercase; letter-spacing: 0.1em;
+  padding: 0 12px 8px;
+}
+.ws-item {
+  padding: 8px 12px;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+  transition: all 0.1s;
+}
+.ws-item.selected { background: var(--bg2); border-left-color: var(--p); }
+.ws-item .ws-name { font-size: 0.78rem; font-weight: 600; }
+.ws-item .ws-sub  { font-size: 0.68rem; color: var(--t4); margin-top: 2px; }
+
+/* panes area */
+.cmux-panes {
+  flex: 1;
+  display: grid;
+  gap: 1px;
+  background: var(--bg2);
+}
+
+.pane {
+  background: var(--bg1);
+  display: flex; flex-direction: column;
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  position: relative;
+  min-height: 200px;
+}
+.pane.operator { grid-column: 1 / -1; }
+.pane-header {
+  background: var(--bg2);
+  padding: 5px 10px;
+  display: flex; align-items: center; gap: 8px;
+  border-bottom: 1px solid var(--brd);
+  font-size: 0.7rem; flex-shrink: 0;
+}
+.pane-label {
+  font-weight: 700; font-size: 0.68rem; text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.pane.operator .pane-label { color: var(--pl); }
+.pane.green   .pane-label { color: var(--g); }
+.pane.blue    .pane-label { color: var(--b); }
+.pane.amber   .pane-label { color: var(--a); }
+.pane.red-p   .pane-label { color: var(--r); }
+.pane.cyan    .pane-label { color: var(--cy); }
+
+.pane-branch {
+  font-size: 0.68rem; color: var(--t3);
+}
+.pane-state {
+  margin-left: auto; font-size: 0.65rem; font-weight: 600;
+  display: flex; align-items: center; gap: 4px;
+}
+.state-dot { width: 5px; height: 5px; border-radius: 50%; }
+.sd-working { background: var(--g); animation: blink 1.8s infinite; }
+.sd-blocked  { background: var(--r); }
+.sd-done     { background: #818cf8; }
+.sd-idle     { background: var(--t4); }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+.pane-body {
+  flex: 1; padding: 10px 12px;
+  overflow-y: auto;
+  line-height: 1.7;
+}
+
+/* terminal message colours */
+.msg { margin-bottom: 4px; }
+.msg.op     { color: var(--pl); }
+.msg.agent  { color: var(--t2); }
+.msg.sys    { color: var(--t3); font-style: italic; }
+.msg.human  { color: var(--g); }
+.msg.error  { color: var(--r); }
+.msg.success{ color: var(--g); }
+.msg.warn   { color: var(--a); }
+
+/* ── Flow diagram ── */
+.flow {
+  display: flex; align-items: flex-start; gap: 0;
+  overflow-x: auto; padding-bottom: 12px;
+  margin: 24px 0;
+}
+.flow-step {
+  display: flex; flex-direction: column; align-items: center;
+  flex-shrink: 0;
+}
+.flow-box {
+  padding: 10px 16px; border-radius: 8px; border: 1px solid;
+  font-size: 0.78rem; font-weight: 600; text-align: center;
+  min-width: 110px;
+}
+.flow-box.op   { background: rgba(139,92,246,0.1); border-color: rgba(139,92,246,0.3); color: var(--pl); }
+.flow-box.ag   { background: rgba(96,165,250,0.08); border-color: rgba(96,165,250,0.25); color: var(--b); }
+.flow-box.user { background: rgba(34,197,94,0.08); border-color: rgba(34,197,94,0.25); color: var(--gl); }
+.flow-box.err  { background: rgba(239,68,68,0.08); border-color: rgba(239,68,68,0.25); color: #fca5a5; }
+.flow-box.vfy  { background: rgba(245,158,11,0.08); border-color: rgba(245,158,11,0.25); color: var(--a); }
+.flow-label { font-size: 0.65rem; color: var(--t3); margin-top: 6px; text-align: center; max-width: 110px; }
+.flow-arrow {
+  align-self: center; padding: 0 4px; color: var(--t4);
+  font-size: 0.9rem; flex-shrink: 0; margin-top: -16px;
+}
+
+/* ── Scenario cards ── */
+.scenarios { display: grid; grid-template-columns: repeat(auto-fill,minmax(280px,1fr)); gap: 16px; margin: 24px 0; }
+.sc-card {
+  background: var(--glass); border: 1px solid var(--brd); border-radius: var(--rad);
+  padding: 18px; cursor: pointer;
+  border-top: 3px solid;
+  transition: border-color 0.15s, background 0.15s;
+}
+.sc-card:hover { background: var(--glsH); }
+.sc-card.green  { border-top-color: var(--g); }
+.sc-card.amber  { border-top-color: var(--a); }
+.sc-card.red    { border-top-color: var(--r); }
+.sc-card.purple { border-top-color: var(--p); }
+.sc-num  { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--t3); margin-bottom: 6px; }
+.sc-title{ font-size: 0.95rem; font-weight: 700; color: var(--t1); margin-bottom: 6px; }
+.sc-desc { font-size: 0.82rem; color: var(--t2); line-height: 1.5; }
+
+/* ── Annotation boxes ── */
+.anno-icon { font-size: 1.1rem; flex-shrink: 0; margin-top: 1px; }
+.anno-body { font-size: 0.83rem; color: var(--t2); line-height: 1.5; }
+.anno-body strong { color: var(--t1); }
+.anno-flex { display: flex; gap: 12px; align-items: flex-start; }
+.anno.highlight { border-color: var(--p); background: rgba(139,92,246,0.07); }
+.anno.warning   { border-color: var(--a); background: rgba(245,158,11,0.06); }
+.anno.success   { border-color: var(--g); background: rgba(34,197,94,0.06); }
+
+/* ── Conversation thread ── */
+.convo { display: flex; flex-direction: column; gap: 10px; margin: 20px 0; }
+.bubble {
+  padding: 10px 14px; border-radius: 10px; font-size: 0.83rem;
+  max-width: 88%; line-height: 1.5;
+}
+.bubble.op-msg {
+  background: rgba(139,92,246,0.1); border: 1px solid rgba(139,92,246,0.25); color: #e9d5ff;
+  align-self: flex-start; border-bottom-left-radius: 3px;
+}
+.bubble.agent-msg {
+  background: rgba(96,165,250,0.08); border: 1px solid rgba(96,165,250,0.2); color: #bfdbfe;
+  align-self: flex-start; border-bottom-left-radius: 3px;
+  margin-left: 32px;
+}
+.bubble.human-msg {
+  background: rgba(34,197,94,0.08); border: 1px solid rgba(34,197,94,0.2); color: #bbf7d0;
+  align-self: flex-end; border-bottom-right-radius: 3px;
+}
+.bubble.error-msg {
+  background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.2); color: #fca5a5;
+  align-self: flex-start; border-bottom-left-radius: 3px;
+  margin-left: 32px;
+}
+.bubble .who {
+  font-size: 0.68rem; font-weight: 700;
+  display: block; margin-bottom: 5px; opacity: 0.7;
+}
+.bubble.op-msg    .who { color: var(--pl); }
+.bubble.agent-msg .who { color: var(--b); }
+.bubble.human-msg .who { color: var(--gl); }
+.bubble.error-msg .who { color: #fca5a5; }
+
+.thread-sep {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 0.7rem; color: var(--t3); margin: 8px 0;
+}
+.thread-sep::before, .thread-sep::after {
+  content: ''; flex: 1; height: 1px; background: var(--brd);
+}
+
+/* ── Section layout ── */
+.sec-label { font-size: 0.65rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--p); margin-bottom: 12px; }
+.sec-title { font-size: 1.35rem; font-weight: 800; color: var(--t1); margin-bottom: 6px; }
+.sec-sub { color: var(--t2); font-size: 0.88rem; margin-bottom: 28px; max-width: 560px; }
+
+.section { padding: 48px 0 0; }
+.section:last-child { padding-bottom: 64px; }
+
+hr { border: none; border-top: 1px solid var(--brd); margin: 48px 0 0; }
+footer { text-align: center; padding: 28px; color: var(--t3); font-size: 0.8rem; }
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <a href="Human/index.html">Human Guides</a>
+  <span class="sep">/</span>
+  <span class="current">Agent Lifecycle</span>
+  <span class="spacer"></span>
+  <button class="theme-btn" onclick="toggleTheme()" title="Switch to light mode">☀</button>
+</div>
+
+<!-- NAV TABS -->
+<div class="tabs">
+  <div class="tab active" onclick="show('lifecycle', this)"><span class="dot" style="background:var(--pl)"></span>Operator Lifecycle</div>
+  <div class="tab" onclick="show('plan-questions', this)"><span class="dot" style="background:var(--a)"></span>Plan-Phase Questions</div>
+  <div class="tab" onclick="show('third-party', this)"><span class="dot" style="background:var(--b)"></span>Third-Party (Supabase)</div>
+  <div class="tab" onclick="show('error-verify', this)"><span class="dot" style="background:var(--r)"></span>Error + Verifier Agent</div>
+</div>
+
+<!-- ══════════════════════════ SCENE 1 — LIFECYCLE ══════════════════════════ -->
+<div class="scene active" id="scene-lifecycle">
+<div class="banner">
+  <h1>Operator ↔ Agent Lifecycle</h1>
+  <p>The operator is the conductor. It doesn't build — it dispatches tasks to agents in their own terminals, watches them work, and unblocks them when they get stuck.</p>
+  <div class="badges" style="justify-content:flex-start;margin-top:14px;">
+    <span class="badge v">Operator = manager</span>
+    <span class="badge b">Agents = workers in cmux splits</span>
+    <span class="badge g">Coordination via .ay/ files</span>
+  </div>
+</div>
+
+<div class="wrap wide">
+
+<div class="section">
+  <div class="sec-label">The Setup</div>
+  <div class="sec-title">What you see in cmux</div>
+  <div class="sec-sub">One workspace. Operator on top. Agents as splits below. Each agent is a real separate Claude Code process.</div>
+
+  <div class="cmux-frame">
+    <div class="cmux-titlebar">
+      <div class="cmux-dots"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div></div>
+      <span class="cmux-title">cmux — workspace:9 — ay-framework</span>
+      <div class="ws-badge">workspace:9</div>
+    </div>
+    <div class="cmux-body">
+      <!-- sidebar -->
+      <div class="cmux-sidebar">
+        <div class="sidebar-title">Workspaces</div>
+        <div class="ws-item"><div class="ws-name" style="color:var(--t3)">Outreach</div><div class="ws-sub">walid's session</div></div>
+        <div class="ws-item"><div class="ws-name" style="color:var(--t3)">aylm-ui</div><div class="ws-sub">walid's session</div></div>
+        <div class="ws-item selected"><div class="ws-name" style="color:var(--pl)">◈ ay-framework</div><div class="ws-sub">conductor active</div></div>
+      </div>
+
+      <!-- panes -->
+      <div class="cmux-panes" style="grid-template-columns:1fr;grid-template-rows:auto 1fr 1fr;">
+
+        <!-- OPERATOR -->
+        <div class="pane operator">
+          <div class="pane-header">
+            <span class="pane-label operator">◈ OPERATOR</span>
+            <span class="pane-branch">surface:23 · main · /ay-framework</span>
+            <span class="pane-state"><div class="state-dot sd-working"></div><span style="color:var(--pl)">CONDUCTING</span></span>
+          </div>
+          <div class="pane-body" style="max-height:130px;">
+            <div class="msg sys"># Operator boots — reads BOARD.md, sees 4 ready tasks</div>
+            <div class="msg op">→ Task 03 assigned to canvas-agent (surface:24)</div>
+            <div class="msg op">→ Task 07 assigned to toolbar-agent (surface:40)</div>
+            <div class="msg op">→ Task 09 assigned to collab-agent  (surface:41)</div>
+            <div class="msg op">→ Task 12 assigned to export-agent  (surface:42)</div>
+            <div class="msg sys"># fleet-scan running every 4 min...</div>
+            <div class="msg success t-green">✓ all 4 agents WORKING · no blocks</div>
+          </div>
+        </div>
+
+        <!-- ROW 2: canvas + toolbar -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--bg2);">
+          <div class="pane green">
+            <div class="pane-header">
+              <span class="pane-label">canvas-agent</span>
+              <span class="pane-branch">surface:24 · agent/canvas</span>
+              <span class="pane-state"><div class="state-dot sd-working"></div><span style="color:var(--g)">WORKING</span></span>
+            </div>
+            <div class="pane-body">
+              <div class="msg sys"># Task 03: Canvas setup + pan/zoom</div>
+              <div class="msg sys"># Self-inventory: Read/Write/Bash/Agent ✓</div>
+              <div class="msg sys"># Locked task-03.lock</div>
+              <div class="msg t-green">✶ Thinking… (1m 12s)</div>
+              <div class="msg agent">Installing fabric@6.3.0...</div>
+              <div class="msg agent">Creating src/components/Canvas.tsx</div>
+              <div class="msg t-green">✻ Working… (2m 34s)</div>
+            </div>
+          </div>
+          <div class="pane blue">
+            <div class="pane-header">
+              <span class="pane-label">toolbar-agent</span>
+              <span class="pane-branch">surface:40 · agent/toolbar</span>
+              <span class="pane-state"><div class="state-dot sd-working"></div><span style="color:var(--b)">WORKING</span></span>
+            </div>
+            <div class="pane-body">
+              <div class="msg sys"># Task 07: Select/move/resize tools</div>
+              <div class="msg sys"># Self-inventory: Read/Write/Bash/Agent ✓</div>
+              <div class="msg sys"># Locked task-07.lock</div>
+              <div class="msg agent">Reading canvas-agent HANDOFF...</div>
+              <div class="msg agent">→ Using object.id (not index) as noted</div>
+              <div class="msg t-blue">✻ Working… (48s)</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ROW 3: collab + export -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--bg2);">
+          <div class="pane amber">
+            <div class="pane-header">
+              <span class="pane-label">collab-agent</span>
+              <span class="pane-branch">surface:41 · agent/collab</span>
+              <span class="pane-state"><div class="state-dot sd-blocked"></div><span style="color:var(--r)">BLOCKED</span></span>
+            </div>
+            <div class="pane-body">
+              <div class="msg sys"># Task 09: WebSocket + Yjs sync</div>
+              <div class="msg sys"># Self-inventory done · lock claimed</div>
+              <div class="msg t-amber">⚠ Need decision before continuing:</div>
+              <div class="msg warn">WebSocket provider choice affects architecture.</div>
+              <div class="msg warn">Option A: y-websocket (self-hosted, free)</div>
+              <div class="msg warn">Option B: Liveblocks (managed, $25/mo)</div>
+              <div class="msg warn">Writing to BLOCKERS.md...</div>
+              <div class="msg error">Do you want to proceed? [Y/n]</div>
+            </div>
+          </div>
+          <div class="pane cyan">
+            <div class="pane-header">
+              <span class="pane-label">export-agent</span>
+              <span class="pane-branch">surface:42 · agent/export</span>
+              <span class="pane-state"><div class="state-dot sd-done"></div><span style="color:#818cf8">DONE</span></span>
+            </div>
+            <div class="pane-body">
+              <div class="msg sys"># Task 12: PNG export</div>
+              <div class="msg t-green">✓ Canvas-to-blob implemented</div>
+              <div class="msg t-green">✓ Download button wired</div>
+              <div class="msg t-green">✓ Tests pass (3/3)</div>
+              <div class="msg success">HANDOFF written → all</div>
+              <div class="msg success">Lock released · PR ready</div>
+              <div class="msg sys">❯ _</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <div class="anno highlight">
+    <div class="anno-flex">
+      <div class="anno-icon">👁</div>
+      <div class="anno-body"><strong>collab-agent is BLOCKED</strong> — fleet-scan detected it (exit code 2). The operator sees this within 4 minutes and needs to answer the WebSocket question before the agent can continue. This is one of the mandatory architectural decisions that can't be automated.</div>
+    </div>
+  </div>
+</div>
+
+<!-- LIFECYCLE FLOW -->
+<div class="section">
+  <div class="sec-label">The Full Lifecycle</div>
+  <div class="sec-title">Every agent goes through the same states</div>
+  <div class="sec-sub">The operator drives the transitions, not the agent.</div>
+
+  <div class="flow" style="gap:0;">
+    <div class="flow-step"><div class="flow-box op">Operator<br>dispatches</div><div class="flow-label">sends task + context via cmux</div></div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step"><div class="flow-box ag">Agent<br>self-inventory</div><div class="flow-label">checks tools, context, constraints</div></div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step"><div class="flow-box ag">Agent<br>claims lock</div><div class="flow-label">writes task-N.lock</div></div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step"><div class="flow-box ag">Agent<br>builds</div><div class="flow-label">spawns own subagents if needed</div></div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step"><div class="flow-box ag">Agent<br>self-verify</div><div class="flow-label">reads output, runs tests</div></div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step"><div class="flow-box ag">Agent<br>handoff</div><div class="flow-label">writes HANDOFFS.md, releases lock</div></div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step"><div class="flow-box op">Operator<br>reviews</div><div class="flow-label">drift check → PR create → merge</div></div>
+  </div>
+
+  <div class="callout info">
+    <strong>Agents spawning subagents:</strong> An agent is not limited to doing work itself. canvas-agent might spawn 3 subagents in parallel to build rect, ellipse, and text tools simultaneously — then collect results and integrate them. The operator doesn't see or control those sub-workers directly; it only sees the agent's final output.
+  </div>
+</div>
+
+<!-- OPERATOR CONVERSATION -->
+<div class="section">
+  <div class="sec-label">What the Operator Actually Sends</div>
+  <div class="sec-title">Real conversation with each agent</div>
+  <div class="sec-sub">The operator sends a single detailed prompt per agent. Then it watches and only interrupts when needed.</div>
+
+  <div class="convo">
+    <div class="bubble op-msg">
+      <span class="who">OPERATOR → canvas-agent (surface:24)</span>
+      You are canvas-agent. Your task is Task 03: Canvas setup + pan/zoom.<br><br>
+      Read your task spec: <code>cat $AY/tasks/03-canvas-setup.md</code><br>
+      Read HANDOFFS.md for context from other agents.<br><br>
+      Build: HTML Canvas with Fabric.js, pan (spacebar+drag), zoom (ctrl+wheel), grid background. Output to <code>src/components/Canvas.tsx</code>.<br><br>
+      Claim lock before writing any code. Release when done. Write HANDOFF with: canvas element API, object ID pattern, any gotchas for toolbar-agent.
+    </div>
+
+    <div class="thread-sep">4 minutes later — fleet-scan tick</div>
+
+    <div class="bubble op-msg">
+      <span class="who">OPERATOR → collab-agent (surface:41) — answering block</span>
+      Use y-websocket (self-hosted). Add it to DECISIONS.md: "chose y-websocket over Liveblocks to avoid vendor lock-in and $25/mo cost." Server should run on port 1234. Export yjsProvider from <code>lib/collab.ts</code> for canvas-agent to import.
+    </div>
+
+    <div class="bubble agent-msg">
+      <span class="who">collab-agent → HANDOFFS.md (operator reads it)</span>
+      Task 09 done. y-websocket server at ws://localhost:1234. Y.Doc key is "canvas". yjsProvider exported from lib/collab.ts — canvas-agent should import this, not create its own Y.Doc. Presence cursors: each client needs a clientId (use nanoid on mount).
+    </div>
+
+    <div class="bubble op-msg">
+      <span class="who">OPERATOR → canvas-agent (surface:24) — forwarding unblock</span>
+      collab-agent finished. Import yjsProvider from lib/collab.ts for real-time sync. clientId = nanoid() on canvas mount. See HANDOFFS.md for full details.
+    </div>
+  </div>
+
+  <div class="anno success">
+    <div class="anno-flex">
+      <div class="anno-icon">✅</div>
+      <div class="anno-body"><strong>The operator never touches code.</strong> It reads HANDOFFS.md, decides which agents need to know what, and forwards the relevant info. This is the coordination layer — not email, not Slack, just files in .ay/.</div>
+    </div>
+  </div>
+</div>
+
+</div><!-- /wrap -->
+</div><!-- /scene-lifecycle -->
+
+
+<!-- ══════════════════════════ SCENE 2 — PLAN QUESTIONS ══════════════════════════ -->
+<div class="scene" id="scene-plan-questions">
+<div class="banner">
+  <h1>Plan Phase — Mandatory Questions</h1>
+  <p>Before any agent writes a line of code, certain things MUST be decided by the human. The operator collects these in one conversation instead of letting each agent ask separately and block.</p>
+  <div class="badges" style="justify-content:flex-start;margin-top:14px;">
+    <span class="badge v">Questions happen before agents spawn</span>
+    <span class="badge b">Operator collects all decisions upfront</span>
+    <span class="badge g">Agents build with zero ambiguity</span>
+  </div>
+</div>
+
+<div class="wrap wide">
+
+<div class="section">
+  <div class="sec-label">Why This Matters</div>
+  <div class="sec-title">If you don't ask upfront, every agent will block</div>
+  <div class="sec-sub">Imagine 5 agents all pausing and asking "what framework do you want?" separately. The operator collects every decision into a single conversation before spawning anyone.</div>
+
+  <div class="callout warn">
+    <strong>The bad pattern:</strong> Agent boots → builds for 20 minutes → discovers it needs to know the auth provider → stops → writes to BLOCKERS.md → operator unblocks → agent starts over. Time wasted: 20+ minutes per agent.
+  </div>
+
+  <div class="callout success">
+    <strong>The good pattern:</strong> Operator asks ALL questions before spawning agents. Every agent gets a complete task spec with all decisions already made. Zero blocks from ambiguity.
+  </div>
+</div>
+
+<div class="section">
+  <div class="sec-label">The First Contact Conversation</div>
+  <div class="sec-title">Operator collects everything in one shot</div>
+
+  <div class="convo">
+    <div class="bubble human-msg">
+      <span class="who">You</span>
+      Build me a Figma-like design tool.
+    </div>
+
+    <div class="bubble op-msg">
+      <span class="who">Operator (First Contact)</span>
+      Got it — analyzing what's needed. Before I spawn agents and create tasks, I need your answers on a few things that will affect every agent's work. Answer these now and nothing will block later.<br><br>
+
+      <strong>Tech stack decisions (agents can't guess these):</strong><br>
+      1. Frontend framework? <em>Next.js / React (Vite) / SvelteKit / Vue</em><br>
+      2. Styling? <em>Tailwind / CSS Modules / styled-components</em><br>
+      3. TypeScript? <em>Yes / No</em><br><br>
+
+      <strong>Infrastructure (determines entire architecture):</strong><br>
+      4. Database? <em>Supabase / Planetscale / SQLite / None yet</em><br>
+      5. Auth provider? <em>Supabase Auth / Clerk / NextAuth / Custom</em><br>
+      6. Real-time collaboration? <em>Yes (which provider?) / No / Later</em><br><br>
+
+      <strong>Deployment (affects how agents set up config):</strong><br>
+      7. Where will this run? <em>Vercel / Railway / self-hosted / local only</em><br>
+      8. Any existing accounts/API keys I should know about?
+    </div>
+
+    <div class="bubble human-msg">
+      <span class="who">You</span>
+      Next.js 14, Tailwind, TypeScript. Supabase for DB + auth. Real-time yes, use Liveblocks. Deploy to Vercel. I have a Supabase project already — URL and anon key in .env.
+    </div>
+
+    <div class="bubble op-msg">
+      <span class="who">Operator</span>
+      Perfect. Writing decisions to <code>.ay/tracking/DECISIONS.md</code>...<br><br>
+      Now I'll ask the task-level questions. These affect task ordering:<br><br>
+
+      <strong>Scope decisions:</strong><br>
+      9. Comments on designs? <em>(adds 2 tasks, collab complexity)</em><br>
+      10. Version history / undo past sessions? <em>(adds 3 tasks)</em><br>
+      11. Export formats beyond PNG? <em>SVG, PDF, or just PNG?</em><br>
+      12. Team/organization accounts or solo only for now?
+    </div>
+
+    <div class="bubble human-msg">
+      <span class="who">You</span>
+      No comments yet. No version history. PNG only. Solo accounts first.
+    </div>
+
+    <div class="bubble op-msg">
+      <span class="who">Operator</span>
+      All decisions recorded. Creating 18 tasks (not 26 — scope reduced). Spawning 5 agents now. Every agent's task spec already includes: Next.js 14, Tailwind, TS, Supabase URL from .env, Liveblocks for real-time, Vercel deployment target.<br><br>
+      No agent will ever need to ask you a question about framework or infrastructure. Zero blocks from ambiguity guaranteed.
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="sec-label">The Decision Record</div>
+  <div class="sec-title">What gets written to DECISIONS.md before any agent runs</div>
+
+  <div class="term">
+    <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div><span class="term-title">.ay/tracking/DECISIONS.md</span></div>
+    <div class="term-body">
+      <div class="t-amber"><strong># Architecture Decisions — my-design-tool</strong></div>
+      <br>
+      <div class="t-green">## ADR-001: Frontend Stack</div>
+      <div class="t-white">Decision: Next.js 14 (App Router), TypeScript, Tailwind CSS</div>
+      <div class="t-dim">Reason: user preference. All agents must use this stack.</div>
+      <div class="t-dim">Impact: canvas-agent, toolbar-agent, shell-agent — all components use .tsx</div>
+      <br>
+      <div class="t-green">## ADR-002: Database + Auth</div>
+      <div class="t-white">Decision: Supabase (existing project)</div>
+      <div class="t-white">NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY already in .env</div>
+      <div class="t-dim">Reason: user has existing Supabase project. Do not create new one.</div>
+      <div class="t-dim">Impact: shell-agent handles auth using @supabase/ssr package.</div>
+      <br>
+      <div class="t-green">## ADR-003: Real-time Collaboration</div>
+      <div class="t-white">Decision: Liveblocks (managed WebSocket + presence)</div>
+      <div class="t-dim">Reason: user confirmed, willing to pay managed cost</div>
+      <div class="t-dim">Impact: collab-agent uses @liveblocks/react. API key needed — operator to provide.</div>
+      <br>
+      <div class="t-green">## ADR-004: Scope (v1)</div>
+      <div class="t-white">PNG export only. No comments. No version history. Solo accounts.</div>
+      <div class="t-dim">Reason: user explicitly scoped down. Do not implement excluded features.</div>
+    </div>
+  </div>
+
+  <div class="callout power">
+    <strong>Why this is powerful:</strong> Every agent reads DECISIONS.md as part of its task spec. When toolbar-agent needs to import something from collab-agent, it already knows it's Liveblocks, not Yjs. When shell-agent sets up auth, it already knows to use the existing Supabase keys from .env. Zero back-and-forth during the build phase.
+  </div>
+</div>
+
+<div class="section">
+  <div class="sec-label">What Happens Without This</div>
+  <div class="sec-title">The blocking cascade — when you skip plan questions</div>
+
+  <div class="flow" style="flex-direction:column;gap:0;max-width:500px;">
+    <div class="flow-step" style="flex-direction:row;align-items:center;gap:12px;padding:8px 0;">
+      <div class="flow-box ag" style="min-width:140px;font-size:0.75rem;">shell-agent boots</div>
+      <div style="font-size:0.78rem;color:var(--t2);">starts building auth...</div>
+    </div>
+    <div style="padding-left:70px;color:var(--t3);font-size:0.8rem;">↓ 20 min later</div>
+    <div class="flow-step" style="flex-direction:row;align-items:center;gap:12px;padding:8px 0;">
+      <div class="flow-box err" style="min-width:140px;font-size:0.75rem;">BLOCKED</div>
+      <div style="font-size:0.78rem;color:#fca5a5;">"Which auth provider? Supabase, Clerk, NextAuth?"</div>
+    </div>
+    <div style="padding-left:70px;color:var(--t3);font-size:0.8rem;">↓ operator answers</div>
+    <div class="flow-step" style="flex-direction:row;align-items:center;gap:12px;padding:8px 0;">
+      <div class="flow-box err" style="min-width:140px;font-size:0.75rem;">BLOCKED again</div>
+      <div style="font-size:0.78rem;color:#fca5a5;">collab-agent: "y-websocket or Liveblocks?"</div>
+    </div>
+    <div style="padding-left:70px;color:var(--t3);font-size:0.8rem;">↓ operator answers</div>
+    <div class="flow-step" style="flex-direction:row;align-items:center;gap:12px;padding:8px 0;">
+      <div class="flow-box err" style="min-width:140px;font-size:0.75rem;">BLOCKED again</div>
+      <div style="font-size:0.78rem;color:#fca5a5;">export-agent: "Vercel or Railway for deployment config?"</div>
+    </div>
+    <div style="padding-left:70px;color:var(--t3);font-size:0.8rem;">↓ 3 separate blocks = 3× the time</div>
+    <div class="flow-step" style="flex-direction:row;align-items:center;gap:12px;padding:8px 0;">
+      <div class="flow-box ag" style="min-width:140px;font-size:0.75rem;">finally building</div>
+      <div style="font-size:0.78rem;color:var(--gl);">1 hour wasted on questions</div>
+    </div>
+  </div>
+</div>
+
+</div><!-- /wrap -->
+</div><!-- /scene-plan-questions -->
+
+
+<!-- ══════════════════════════ SCENE 3 — THIRD PARTY ══════════════════════════ -->
+<div class="scene" id="scene-third-party">
+<div class="banner">
+  <h1>Third-Party Services — Supabase Pattern</h1>
+  <p>What actually happens when an agent needs an API key, a database URL, or an external service it can't set up itself.</p>
+  <div class="badges" style="justify-content:flex-start;margin-top:14px;">
+    <span class="badge v">Agent detects missing credential</span>
+    <span class="badge b">Writes to BLOCKERS.md</span>
+    <span class="badge g">Operator surfaces to user in one message</span>
+    <span class="badge r">Agent resumes with key injected</span>
+  </div>
+</div>
+
+<div class="wrap wide">
+
+<div class="section">
+  <div class="sec-label">The Pattern</div>
+  <div class="sec-title">Agent can't create API keys — but it can tell you exactly what it needs</div>
+
+  <div class="convo">
+    <div class="bubble agent-msg">
+      <span class="who">shell-agent → BLOCKERS.md</span>
+      BLOCKED: Task 02 (auth setup) cannot proceed.<br><br>
+      <strong>What I need:</strong><br>
+      • NEXT_PUBLIC_SUPABASE_URL — your Supabase project URL (Settings → API)<br>
+      • NEXT_PUBLIC_SUPABASE_ANON_KEY — anon/public key (same page)<br>
+      • SUPABASE_SERVICE_ROLE_KEY — service_role key (same page, keep secret)<br><br>
+      <strong>What to do:</strong> Add these 3 lines to <code>.env.local</code> in the project root. I've created the file with placeholder values — just replace them.<br><br>
+      <strong>I will not proceed until .env.local has real values.</strong> I'll detect this by checking if SUPABASE_URL starts with "https://".
+    </div>
+
+    <div class="bubble op-msg">
+      <span class="who">Operator → You (surfacing the block)</span>
+      shell-agent needs 3 Supabase credentials before it can build auth. It created <code>.env.local</code> with placeholders.<br><br>
+      Go to Supabase → Settings → API and add your values. I'll watch for the file to update and unblock the agent automatically.
+    </div>
+
+    <div class="bubble human-msg">
+      <span class="who">You</span>
+      Done — added all 3 keys to .env.local
+    </div>
+
+    <div class="bubble op-msg">
+      <span class="who">Operator → shell-agent (surface:24)</span>
+      .env.local has been updated with real Supabase credentials. Resume Task 02 — run your credential check first, then continue.
+    </div>
+
+    <div class="bubble agent-msg">
+      <span class="who">shell-agent (resumes)</span>
+      ✓ SUPABASE_URL detected: https://xxxx.supabase.co<br>
+      ✓ ANON_KEY detected: eyJ...<br>
+      Running: npx supabase gen types typescript...<br>
+      Building auth flow with @supabase/ssr...
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="sec-label">How the Agent Detects It's Missing</div>
+  <div class="sec-title">Agents check before they try — they don't fail silently</div>
+
+  <div class="term">
+    <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div><span class="term-title">shell-agent credential check (part of self-inventory)</span></div>
+    <div class="term-body">
+      <div class="t-dim"># Step 1 of self-inventory: check what I have</div>
+      <div class="t-white">$ cat .env.local 2>/dev/null | grep SUPABASE</div>
+      <br>
+      <div class="t-red">NEXT_PUBLIC_SUPABASE_URL=YOUR_SUPABASE_URL</div>
+      <div class="t-red">NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_ANON_KEY</div>
+      <br>
+      <div class="t-amber">→ Credentials are placeholder values. Cannot build auth.</div>
+      <div class="t-amber">→ Writing to BLOCKERS.md...</div>
+      <div class="t-amber">→ Switching to Task 01 (app shell) which has no credential dependency.</div>
+      <div class="t-dim"># Agent picks up unblocked work instead of sitting idle</div>
+    </div>
+  </div>
+
+  <div class="callout power">
+    <strong>The smart move:</strong> A good agent doesn't just block and wait. It detects the missing credential, documents exactly what's needed, then picks up a different task that has no dependencies. When the credential arrives, it picks up where it left off.
+  </div>
+</div>
+
+<div class="section">
+  <div class="sec-label">Multiple Third-Party Services</div>
+  <div class="sec-title">Operator collects ALL credential needs at plan time</div>
+
+  <div class="term">
+    <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div><span class="term-title">Operator pre-flight check — before spawning any agents</span></div>
+    <div class="term-body">
+      <div class="t-purple">OPERATOR: Scanning task list for external service dependencies...</div>
+      <br>
+      <div class="t-amber">Tasks that need credentials or accounts:</div>
+      <div class="t-white">  Task 02 (auth)    → SUPABASE_URL, SUPABASE_ANON_KEY, SERVICE_ROLE_KEY</div>
+      <div class="t-white">  Task 09 (collab)  → LIVEBLOCKS_SECRET_KEY</div>
+      <div class="t-white">  Task 14 (email)   → RESEND_API_KEY</div>
+      <div class="t-white">  Task 18 (storage) → SUPABASE_STORAGE_BUCKET (name only)</div>
+      <br>
+      <div class="t-green">Tasks with NO external dependencies (can run immediately):</div>
+      <div class="t-dim">  Task 01, 03, 04, 05, 06, 07, 08, 10, 11, 12, 13</div>
+      <br>
+      <div class="t-purple">→ Created .env.local.template with all required keys</div>
+      <div class="t-purple">→ Spawning agents for credential-free tasks now (11 tasks in parallel)</div>
+      <div class="t-purple">→ Surfacing credential list to user in one message</div>
+    </div>
+  </div>
+</div>
+
+</div><!-- /wrap -->
+</div><!-- /scene-third-party -->
+
+
+<!-- ══════════════════════════ SCENE 4 — ERROR + VERIFIER ══════════════════════════ -->
+<div class="scene" id="scene-error-verify">
+<div class="banner">
+  <h1>Error Handling + The Verifier Agent</h1>
+  <p>An agent says it's done but produced nothing. Or it produced something wrong. Instead of asking the same agent to fix itself, spawn a completely fresh agent to verify — it has no assumptions, no rationalizations, no emotional investment in what the first agent built.</p>
+  <div class="badges" style="justify-content:flex-start;margin-top:14px;">
+    <span class="badge r">Agent says "done" — no commits found</span>
+    <span class="badge v">Verifier spawned with fresh context</span>
+    <span class="badge b">Verifier finds what the agent missed</span>
+    <span class="badge g">Re-dispatch with exact findings</span>
+  </div>
+</div>
+
+<div class="wrap wide">
+
+<div class="section">
+  <div class="sec-label">Error Type 1</div>
+  <div class="sec-title">Agent drifts — says "done" but produced no commits</div>
+
+  <div class="convo">
+    <div class="bubble agent-msg">
+      <span class="who">canvas-agent (surface:24)</span>
+      Task 03 complete. I've implemented the canvas with pan/zoom, grid background, and Fabric.js integration. All components are in place and the implementation is ready.
+    </div>
+
+    <div class="bubble op-msg">
+      <span class="who">Operator (drift check)</span>
+      Running drift check on agent/canvas branch...
+    </div>
+
+    <div class="bubble error-msg">
+      <span class="who">Operator — DRIFT DETECTED</span>
+      <code>git log main..HEAD --oneline</code> → <strong>empty</strong><br>
+      <code>git status --short</code> → <strong>nothing to commit</strong><br><br>
+      Agent claimed completion but produced ZERO commits. It may have:<br>
+      • Written only to .ay/ files (gitignored — won't appear in git)<br>
+      • Described what it would build without actually building it<br>
+      • Had its changes lost due to a context reset
+    </div>
+  </div>
+
+  <div class="callout warn">
+    <strong>Why this happens:</strong> Agents near context limit sometimes start describing work instead of doing it. Or they write extensively to .ay/tracking/AGENTS-LOG.md (which feels like "being productive") but that file is gitignored — so git sees nothing.
+  </div>
+
+  <div class="convo" style="margin-top:16px;">
+    <div class="bubble op-msg">
+      <span class="who">Operator — spawning verifier agent</span>
+      <code>cmux new-split right --workspace workspace:9</code><br>
+      <code>cd .claude/worktrees/canvas && claude --permission-mode bypassPermissions</code>
+    </div>
+
+    <div class="bubble op-msg">
+      <span class="who">Operator → verifier-agent (surface:60) — first message</span>
+      You are a VERIFIER. canvas-agent claimed to complete Task 03 (Canvas + pan/zoom). Your job is to find out what they actually built — and what's missing.<br><br>
+
+      Check these specifically:<br>
+      1. Does <code>src/components/Canvas.tsx</code> exist?<br>
+      2. Does it import and initialize Fabric.js?<br>
+      3. Is there pan logic (spacebar + drag)?<br>
+      4. Is there zoom logic (ctrl+wheel)?<br>
+      5. Run <code>git log main..HEAD --oneline</code> — any commits?<br>
+      6. Run <code>npx tsc --noEmit</code> — any type errors?<br><br>
+
+      Report exactly what exists and what does not. Do NOT fix anything. Just verify.
+    </div>
+
+    <div class="bubble agent-msg">
+      <span class="who">verifier-agent (surface:60) — verdict</span>
+      Verification complete. Here's what actually exists:<br><br>
+
+      ❌ <code>src/components/Canvas.tsx</code> — <strong>does not exist</strong><br>
+      ❌ <code>git log main..HEAD</code> — <strong>0 commits</strong><br>
+      ✓ <code>package.json</code> — fabric@6.3.0 IS listed (was added)<br>
+      ❌ No pan logic implemented anywhere<br>
+      ❌ No zoom logic implemented anywhere<br><br>
+
+      What canvas-agent did: installed the package and wrote a detailed plan in <code>.ay/plans/03-canvas-plan.md</code>. The plan is good. Nothing was built.
+    </div>
+
+    <div class="bubble op-msg">
+      <span class="who">Operator → canvas-agent (re-dispatch)</span>
+      Verifier found zero code was written. You have a good plan in <code>.ay/plans/03-canvas-plan.md</code> — follow it.<br><br>
+      Required output: <code>src/components/Canvas.tsx</code> must exist with a real Fabric.Canvas instance, pan handler, zoom handler. Commit this file before reporting done.<br><br>
+      Do NOT write to .ay/ files. Only code counts. Run <code>git log main..HEAD --oneline</code> yourself before telling me you're done — if it's empty, you're not done.
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="sec-label">Error Type 2</div>
+  <div class="sec-title">Agent built something — but it's wrong</div>
+
+  <div class="convo">
+    <div class="bubble agent-msg">
+      <span class="who">toolbar-agent — done report</span>
+      Select tool implemented. Objects can be selected and moved. Resize handles appear on selection. Task 07 complete.
+    </div>
+
+    <div class="bubble op-msg">
+      <span class="who">Operator — spawning adversarial verifier</span>
+      Not using the same agent to self-check. Spawning an independent verifier whose job is to find problems, not confirm success.
+    </div>
+
+    <div class="bubble op-msg">
+      <span class="who">Operator → verifier-agent (surface:60)</span>
+      toolbar-agent says Task 07 (select/move/resize) is done. Your job is to find everything wrong with it. Try to break it:<br><br>
+      1. Select an object — does a blue outline appear?<br>
+      2. Move it — does it snap back or drift?<br>
+      3. Resize from corner — do all 8 handles work?<br>
+      4. Multi-select (shift+click) — does it work?<br>
+      5. Select then delete — does it clear correctly?<br>
+      6. Does it use object.id or object index? (canvas-agent's HANDOFF said use .id)<br><br>
+      Find bugs. Don't confirm success — assume there are problems until proven otherwise.
+    </div>
+
+    <div class="bubble error-msg">
+      <span class="who">verifier-agent — bugs found</span>
+      Found 3 issues:<br><br>
+      🔴 <strong>BUG 1</strong> — Using <code>canvas.getObjects()[idx]</code> instead of <code>object.id</code>. canvas-agent's HANDOFF explicitly said to use .id because indices change on reorder. This will break when layers are reordered.<br><br>
+      🟡 <strong>BUG 2</strong> — Multi-select (shift+click) selects correctly but delete key only removes the first selected object, not all selected.<br><br>
+      🟡 <strong>BUG 3</strong> — Resize handles are visible but the bottom-right corner handle has a 2px offset — feels wrong on interaction.<br><br>
+      ✓ Move works. ✓ Single select works. ✓ Blue outline correct.
+    </div>
+
+    <div class="bubble op-msg">
+      <span class="who">Operator → toolbar-agent (with exact fixes)</span>
+      Verifier found 3 issues before I accept this task. Fix these specifically:<br><br>
+      1. Replace all <code>canvas.getObjects()[idx]</code> with target by <code>object.id</code><br>
+      2. Delete key should call <code>canvas.getActiveObjects().forEach(o => canvas.remove(o))</code><br>
+      3. Debug the bottom-right resize handle — 2px offset<br><br>
+      Run your own tests after. Verifier will check again before this merges.
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="sec-label">The Power of Independent Verification</div>
+  <div class="sec-title">Why a separate verifier agent beats self-review every time</div>
+
+  <div class="scenarios">
+    <div class="sc-card green">
+      <div class="sc-num">Advantage 1</div>
+      <div class="sc-title">No rationalization</div>
+      <div class="sc-desc">The agent that built something has context about WHY it did things. A verifier has none of that context — it just sees what's there. It doesn't "know" the intent so it can't rationalize away a bug.</div>
+    </div>
+    <div class="sc-card purple">
+      <div class="sc-num">Advantage 2</div>
+      <div class="sc-title">Fresh context window</div>
+      <div class="sc-desc">A builder agent near context limit starts making assumptions. The verifier starts completely fresh. It re-reads everything from scratch with full attention.</div>
+    </div>
+    <div class="sc-card amber">
+      <div class="sc-num">Advantage 3</div>
+      <div class="sc-title">Adversarial by design</div>
+      <div class="sc-desc">You tell the verifier to FIND problems, not confirm success. This is the opposite instruction. A self-reviewing agent is told "check your work" — which tends to confirm what it already believes.</div>
+    </div>
+    <div class="sc-card red">
+      <div class="sc-num">Advantage 4</div>
+      <div class="sc-title">Parallel to building</div>
+      <div class="sc-desc">While agent A is verifying agent B's work, agent C can already be building task 2. Verification doesn't add to the wall-clock time when you have parallel agents available.</div>
+    </div>
+  </div>
+
+  <div class="callout power">
+    <strong>The loop:</strong> Build → Verifier → Bugs found → Fix → Verifier again → Pass → Operator merges. This is not slower than "build and trust" — because "build and trust" produces bugs that are found much later, at integration time, when they cost 10× more to fix.
+  </div>
+</div>
+
+<div class="section">
+  <div class="sec-label">Complete Error Handling Matrix</div>
+  <div class="sec-title">Every error type and what the operator does</div>
+
+  <div class="term">
+    <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div><span class="term-title">Operator error-handling playbook</span></div>
+    <div class="term-body">
+
+      <div class="t-amber"><strong>ERROR: Agent drifts (no commits)</strong></div>
+      <div class="t-dim">  detect: git log main..HEAD --oneline == empty</div>
+      <div class="t-white">  fix:    spawn verifier → confirm nothing built → re-dispatch with explicit output path</div>
+      <br>
+      <div class="t-amber"><strong>ERROR: Agent stuck on permission prompt</strong></div>
+      <div class="t-dim">  detect: fleet-scan exit 2, screen shows "Do you want to proceed?"</div>
+      <div class="t-white">  fix:    cmux send --surface X "2"  (allow all edits, no enter needed)</div>
+      <br>
+      <div class="t-amber"><strong>ERROR: Agent blocked on missing credential</strong></div>
+      <div class="t-dim">  detect: BLOCKERS.md has new entry, agent switched to other task</div>
+      <div class="t-white">  fix:    surface to user in one message → user provides key → unblock agent</div>
+      <br>
+      <div class="t-amber"><strong>ERROR: Agent produced wrong output</strong></div>
+      <div class="t-dim">  detect: verifier finds bugs or spec mismatch</div>
+      <div class="t-white">  fix:    send exact bug list to original agent → re-verify after fix</div>
+      <br>
+      <div class="t-amber"><strong>ERROR: Agent context exhausted mid-task</strong></div>
+      <div class="t-dim">  detect: agent wrote checkpoint.md and went idle, or session ended</div>
+      <div class="t-white">  fix:    claude --resume {session-id} in same worktree pane</div>
+      <br>
+      <div class="t-amber"><strong>ERROR: Two agents edited same file (conflict)</strong></div>
+      <div class="t-dim">  detect: git merge conflict markers in PR</div>
+      <div class="t-white">  fix:    check locks/ — one agent violated scope. Resolve manually. Update scope boundaries.</div>
+      <br>
+      <div class="t-amber"><strong>ERROR: Agent's subagent failed silently</strong></div>
+      <div class="t-dim">  detect: agent reported success but verification fails on a subsystem</div>
+      <div class="t-white">  fix:    read agent's subagent transcript at ~/.claude/projects/.../subagents/agent-N.jsonl</div>
+    </div>
+  </div>
+</div>
+
+</div><!-- /wrap -->
+</div><!-- /scene-error-verify -->
+
+<hr>
+<footer>ay-framework · <code>npx ay-framework</code> · Tabs above show the full lifecycle: operator, plan questions, third-party services, and error handling.</footer>
+
+<script>
+function show(name, el) {
+  document.querySelectorAll('.scene').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('scene-' + name).classList.add('active');
+  (el || event.target).closest('.tab').classList.add('active');
+  window.scrollTo(0, 0);
+}
+</script>
+<script src="Human/assets/copy.js"></script>
+</body>
+</html>

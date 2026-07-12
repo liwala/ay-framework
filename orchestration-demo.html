@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ay-framework — Building a Figma-like app with agent swarms</title>
+<link rel="stylesheet" href="Human/assets/base.css">
+<style>
+/* ── Agent fleet ── */
+.fleet {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+  margin: 20px 0;
+}
+.agent-card {
+  background: var(--glass);
+  border: 1px solid var(--brd);
+  border-radius: var(--rad);
+  padding: 16px;
+  position: relative;
+  overflow: hidden;
+  transition: background 0.15s, border-color 0.15s;
+}
+.agent-card:hover { background: var(--glsH); }
+.agent-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3px;
+}
+.agent-card.green::before  { background: var(--g); }
+.agent-card.blue::before   { background: var(--b); }
+.agent-card.amber::before  { background: var(--a); }
+.agent-card.purple::before { background: var(--p); }
+.agent-card.cyan::before   { background: var(--cy); }
+
+.agent-name {
+  font-size: 0.75rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.08em;
+  margin-bottom: 6px;
+}
+.agent-card.green  .agent-name { color: var(--gl); }
+.agent-card.blue   .agent-name { color: var(--b); }
+.agent-card.amber  .agent-name { color: var(--a); }
+.agent-card.purple .agent-name { color: var(--pl); }
+.agent-card.cyan   .agent-name { color: var(--cy); }
+
+.agent-task   { font-size: 0.82rem; color: var(--t2); margin-bottom: 10px; line-height: 1.4; }
+.agent-branch {
+  font-family: var(--mono); font-size: 0.72rem;
+  background: var(--bg1); border: 1px solid var(--brd);
+  padding: 2px 8px; border-radius: 4px; color: var(--b);
+  display: inline-block; margin-bottom: 8px;
+}
+.agent-status {
+  font-size: 0.72rem; font-weight: 600;
+  display: flex; align-items: center; gap: 6px;
+}
+.dot-s { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.dot-s.working { background: var(--g); box-shadow: 0 0 6px var(--g); animation: pulse 2s infinite; }
+.dot-s.done    { background: #818cf8; }
+.dot-s.waiting { background: var(--a); }
+@keyframes pulse { 0%,100% { opacity:1; } 50% { opacity:0.4; } }
+
+/* ── Chat bubbles ── */
+.chat { display: flex; flex-direction: column; gap: 12px; margin: 16px 0; }
+.bubble {
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-size: 0.88rem;
+  max-width: 90%;
+  line-height: 1.5;
+}
+.bubble.human {
+  background: rgba(96,165,250,0.1);
+  border: 1px solid rgba(96,165,250,0.22);
+  color: #bfdbfe;
+  align-self: flex-end;
+  border-bottom-right-radius: 4px;
+}
+.bubble.claude {
+  background: rgba(139,92,246,0.09);
+  border: 1px solid rgba(139,92,246,0.22);
+  color: #e9d5ff;
+  align-self: flex-start;
+  border-bottom-left-radius: 4px;
+}
+.bubble.claude .who {
+  font-size: 0.7rem; color: var(--pl); font-weight: 700;
+  margin-bottom: 6px; display: block;
+}
+.bubble.human .who {
+  font-size: 0.7rem; color: var(--b); font-weight: 700;
+  margin-bottom: 6px; display: block; text-align: right;
+}
+
+/* ── Worktree diagram ── */
+.wtree {
+  background: var(--glass);
+  border: 1px solid var(--brd);
+  border-radius: var(--radL);
+  padding: 24px;
+  margin: 20px 0;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+}
+.wt-row {
+  display: flex; align-items: flex-start; gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--brd);
+}
+.wt-row:last-child { border-bottom: none; }
+.wt-branch { color: var(--b); min-width: 200px; }
+.wt-path   { color: var(--t3); font-size: 0.75rem; }
+.wt-owner  { color: var(--pl); min-width: 130px; font-size: 0.78rem; }
+.wt-note   { color: var(--gl); font-size: 0.78rem; }
+
+/* ── Timeline comparison ── */
+.timeline-compare {
+  background: var(--glass);
+  border: 1px solid var(--brd);
+  border-radius: var(--radL);
+  padding: 28px;
+  margin: 20px 0;
+}
+.tl-label { font-size: 0.78rem; color: var(--t2); margin-bottom: 8px; font-weight: 600; }
+.tl-bar-wrap { margin-bottom: 20px; }
+.tl-seg {
+  height: 28px; border-radius: 4px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.68rem; font-weight: 600;
+  flex: 1;
+}
+
+/* ── Board ── */
+.board {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
+  margin: 20px 0;
+}
+.board-col h4 {
+  font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.1em; padding: 8px 0 12px;
+  border-bottom: 2px solid;
+}
+.board-col.ready h4   { color: var(--b);  border-color: rgba(96,165,250,0.3); }
+.board-col.inprog h4  { color: var(--a);  border-color: rgba(245,158,11,0.3); }
+.board-col.done h4    { color: var(--gl); border-color: rgba(34,197,94,0.3); }
+.board-task {
+  background: var(--glass); border: 1px solid var(--brd);
+  border-radius: 8px; padding: 10px 12px;
+  margin-top: 10px; font-size: 0.8rem; color: var(--t2);
+}
+.board-task strong { display: block; color: var(--t1); margin-bottom: 2px; font-size: 0.82rem; }
+.board-task .num { color: var(--t3); font-size: 0.7rem; }
+
+/* ── Result cards ── */
+.result-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px,1fr)); gap: 12px; margin: 20px 0; }
+.result-card {
+  background: var(--glass); border: 1px solid var(--brd); border-radius: var(--rad);
+  padding: 16px; text-align: center;
+  transition: background 0.15s, border-color 0.15s;
+}
+.result-card:hover { background: var(--glsH); border-color: var(--brdH); }
+.result-icon { font-size: 2rem; margin-bottom: 8px; }
+.result-card h4 { font-size: 0.88rem; font-weight: 700; color: var(--t1); margin-bottom: 4px; }
+.result-card p { font-size: 0.78rem; color: var(--t2); }
+
+/* ── Steps (numbered list) ── */
+.steps { display: flex; flex-direction: column; gap: 0; }
+.step-item {
+  display: grid; grid-template-columns: 56px 1fr; gap: 24px;
+  padding: 0 0 48px;
+  position: relative;
+}
+.step-item::before {
+  content: '';
+  position: absolute;
+  left: 27px; top: 56px; bottom: 0;
+  width: 2px;
+  background: linear-gradient(to bottom, var(--brd), transparent);
+}
+.step-item:last-child::before { display: none; }
+.step-num {
+  width: 56px; height: 56px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.3rem; font-weight: 800;
+  flex-shrink: 0; z-index: 1;
+  border: 2px solid;
+}
+.step-num.s1 { background:rgba(139,92,246,.14); border-color:rgba(139,92,246,.38); color:var(--pl); }
+.step-num.s2 { background:rgba(96,165,250,.12); border-color:rgba(96,165,250,.34); color:var(--b); }
+.step-num.s3 { background:rgba(34,197,94,.12);  border-color:rgba(34,197,94,.34);  color:var(--gl); }
+.step-num.s4 { background:rgba(245,158,11,.1);  border-color:rgba(245,158,11,.3);  color:var(--a); }
+.step-num.s5 { background:rgba(139,92,246,.14); border-color:rgba(139,92,246,.38); color:var(--pl); }
+.step-num.s6 { background:rgba(34,197,94,.12);  border-color:rgba(34,197,94,.34);  color:var(--gl); }
+
+.step-body h3 {
+  font-size: 1.15rem; font-weight: 700; color: var(--t1);
+  margin-bottom: 6px; padding-top: 12px;
+}
+.step-body p { color: var(--t2); font-size: 0.9rem; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <a href="Human/index.html">Human Guides</a>
+  <span class="sep">/</span>
+  <span class="current">Building a Large App</span>
+  <span class="spacer"></span>
+  <button class="theme-btn" onclick="toggleTheme()" title="Switch to light mode">☀</button>
+</div>
+
+<div class="hero">
+  <div class="glow"></div>
+  <h1>Building a Figma-like app<br>with ay-framework</h1>
+  <p>What happens when a user runs <code>npx ay-framework</code> in an empty folder and just starts talking to Claude</p>
+  <div class="badges">
+    <span class="badge v">Empty repo → Working app</span>
+    <span class="badge b">5 agents in parallel</span>
+    <span class="badge g">3× faster than sequential</span>
+    <span class="badge a">Human approves twice, agents do the rest</span>
+  </div>
+</div>
+
+<div class="wrap wide">
+
+<!-- ─────────────────────────────── STEP 1 ─── -->
+<div class="section">
+  <div class="sec-label">Step 1 of 6</div>
+  <div class="sec-title">User runs one command in an empty folder</div>
+  <div class="sec-sub">That's it. No config files, no agents to define, no architecture to think about yet.</div>
+
+  <div class="steps">
+    <div class="step-item">
+      <div class="step-num s1">1</div>
+      <div class="step-body">
+        <h3>Run the installer</h3>
+        <p>The user creates an empty folder and runs a single command. Claude Code is already open.</p>
+        <div class="term">
+          <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div><span class="term-title">Terminal — ~/projects/my-design-tool</span></div>
+          <div class="term-body">
+<span class="t-prompt">$</span> <span class="t-white">mkdir my-design-tool && cd my-design-tool</span><br>
+<span class="t-prompt">$</span> <span class="t-green">npx ay-framework</span><br>
+<br>
+<span class="t-dim">  AY Framework v1.4.0 — Agent swarm for Claude Code</span><br>
+<span class="t-dim">  ──────────────────────────────────────────────</span><br>
+<span class="t-dim">  Mode: Local (this project)</span><br>
+<br>
+<span class="t-dim">  Install hooks? [Y/n]:</span> <span class="t-white">Y</span><br>
+<br>
+<span class="t-dim">  Installing...</span><br>
+<br>
+<span class="t-dim">    + CLAUDE.md (agent guide baked in)</span><br>
+<span class="t-dim">    + 6 mode files (PLAN, BUILD, REVIEW, QA, SHIP, RETRO)</span><br>
+<span class="t-dim">    + 20 commands (/go, /plan, /fix, /spawn, /verify-done...)</span><br>
+<span class="t-dim">    + Tracking layer (BOARD, HANDOFFS, locks...)</span><br>
+<span class="t-dim">    + git post-checkout hook (.ay/ worktree sync)</span><br>
+<span class="t-dim">    + .ay/state.json initialized</span><br>
+<br>
+<span class="t-dim">  At any moment, check live state with:</span><br>
+<span class="t-blue">    AY=$(dirname $(git rev-parse --git-common-dir))/.ay</span><br>
+<span class="t-blue">    cat $AY/tracking/BOARD.md</span><br>
+<span class="t-blue">    cat $AY/tracking/HANDOFFS.md</span><br>
+<br>
+<span class="t-green">  Next: open Claude Code, say what you want to build, run /go</span><br>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ─────────────────────────────── STEP 2 ─── -->
+<div class="section">
+  <div class="sec-label">Step 2 of 6</div>
+  <div class="sec-title">User just says what they want</div>
+  <div class="sec-sub">No spec doc. No wireframes. No tech stack decision. Just a sentence.</div>
+
+  <div class="chat">
+    <div class="bubble human">
+      <span class="who">You</span>
+      Build me a collaborative design tool. Think Figma but simpler — canvas, shapes, text, real-time collaboration, export to PNG.
+    </div>
+    <div class="bubble claude">
+      <span class="who">Claude (First Contact)</span>
+      Got it. Let me analyse what you're asking for and propose how to structure the build.<br><br>
+      <strong>What I understand:</strong><br>
+      — Canvas-based design editor (shapes, text, layers)<br>
+      — Real-time collaboration (multiple users, same canvas)<br>
+      — Export to PNG<br>
+      — Web app (browser-based)<br><br>
+      <strong>I'm going to propose 5 agents, each owning a clear slice:</strong><br><br>
+      🎨 <strong>canvas-agent</strong> — the drawing surface (HTML Canvas / Fabric.js)<br>
+      🔧 <strong>toolbar-agent</strong> — tools panel, shape tools, text tool<br>
+      🔴 <strong>collab-agent</strong> — real-time sync (WebSocket / Yjs)<br>
+      📤 <strong>export-agent</strong> — PNG export, asset management<br>
+      🖼️ <strong>shell-agent</strong> — app shell, routing, auth, layout<br><br>
+      Each builds in its own isolated git branch simultaneously. Want me to set this up?
+    </div>
+    <div class="bubble human">
+      <span class="who">You</span>
+      Yes, go ahead.
+    </div>
+  </div>
+
+  <p style="color:var(--t2);font-size:0.85rem;margin-top:8px;">← That's the <strong style="color:var(--t1)">only approval the human gives at this stage</strong>. Everything else is autonomous.</p>
+</div>
+
+<!-- ─────────────────────────────── STEP 3 ─── -->
+<div class="section">
+  <div class="sec-label">Step 3 of 6</div>
+  <div class="sec-title">Claude sets up the whole project</div>
+  <div class="sec-sub">While the human gets a coffee, Claude creates the task board, agent definitions, and all git worktrees.</div>
+
+  <div class="term">
+    <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div><span class="term-title">Claude (First Contact Protocol running)</span></div>
+    <div class="term-body">
+<span class="t-green">✓</span> <span class="t-white">Detected: empty project, web app intent</span><br>
+<span class="t-green">✓</span> <span class="t-white">Chose stack: Next.js 14, TypeScript, Tailwind, Fabric.js, Yjs</span><br>
+<span class="t-green">✓</span> <span class="t-white">Created .ay/state.json</span><br>
+<br>
+<span class="t-blue">Creating 24 tasks on BOARD.md...</span><br>
+<span class="t-dim">  Task 01 — App shell + routing (shell-agent)</span><br>
+<span class="t-dim">  Task 02 — Auth (login/signup) (shell-agent)</span><br>
+<span class="t-dim">  Task 03 — Canvas setup + pan/zoom (canvas-agent)</span><br>
+<span class="t-dim">  Task 04 — Rectangle + ellipse tools (canvas-agent)</span><br>
+<span class="t-dim">  Task 05 — Text tool (canvas-agent)</span><br>
+<span class="t-dim">  Task 06 — Layers panel (toolbar-agent)</span><br>
+<span class="t-dim">  Task 07 — Toolbar: select, move, resize (toolbar-agent)</span><br>
+<span class="t-dim">  Task 08 — Color picker + fill/stroke (toolbar-agent)</span><br>
+<span class="t-dim">  Task 09 — WebSocket server (collab-agent)</span><br>
+<span class="t-dim">  Task 10 — Yjs CRDT sync (collab-agent)</span><br>
+<span class="t-dim">  Task 11 — Presence cursors (collab-agent)</span><br>
+<span class="t-dim">  Task 12 — PNG export (export-agent)</span><br>
+<span class="t-dim">  ... 12 more tasks</span><br>
+<br>
+<span class="t-green">✓</span> <span class="t-white">Created 5 agent definition files</span><br>
+<span class="t-green">✓</span> <span class="t-white">Created 5 git worktrees (one per agent)</span><br>
+<span class="t-green">✓</span> <span class="t-white">.ay/ symlinked in all worktrees</span><br>
+<span class="t-green">✓</span> <span class="t-white">post-checkout hook installed</span><br>
+<br>
+<span class="t-amber">⟶ Ready to spawn 5 agents. Launching...</span><br>
+    </div>
+  </div>
+
+  <div class="wtree">
+    <div class="wt-row">
+      <div class="wt-branch">🌿 main</div>
+      <div class="wt-owner">conductor</div>
+      <div class="wt-path">~/projects/my-design-tool/</div>
+      <div class="wt-note">→ orchestrates, monitors, merges PRs</div>
+    </div>
+    <div class="wt-row">
+      <div class="wt-branch">🌿 agent/shell</div>
+      <div class="wt-owner">shell-agent</div>
+      <div class="wt-path">.claude/worktrees/shell/</div>
+      <div class="wt-note">→ .ay/ symlinked (shared board)</div>
+    </div>
+    <div class="wt-row">
+      <div class="wt-branch">🌿 agent/canvas</div>
+      <div class="wt-owner">canvas-agent</div>
+      <div class="wt-path">.claude/worktrees/canvas/</div>
+      <div class="wt-note">→ .ay/ symlinked (shared board)</div>
+    </div>
+    <div class="wt-row">
+      <div class="wt-branch">🌿 agent/toolbar</div>
+      <div class="wt-owner">toolbar-agent</div>
+      <div class="wt-path">.claude/worktrees/toolbar/</div>
+      <div class="wt-note">→ .ay/ symlinked (shared board)</div>
+    </div>
+    <div class="wt-row">
+      <div class="wt-branch">🌿 agent/collab</div>
+      <div class="wt-owner">collab-agent</div>
+      <div class="wt-path">.claude/worktrees/collab/</div>
+      <div class="wt-note">→ .ay/ symlinked (shared board)</div>
+    </div>
+    <div class="wt-row">
+      <div class="wt-branch">🌿 agent/export</div>
+      <div class="wt-owner">export-agent</div>
+      <div class="wt-path">.claude/worktrees/export/</div>
+      <div class="wt-note">→ .ay/ symlinked (shared board)</div>
+    </div>
+  </div>
+</div>
+
+<!-- ─────────────────────────────── STEP 4 ─── -->
+<div class="section">
+  <div class="sec-label">Step 4 of 6 — the key insight</div>
+  <div class="sec-title">5 real Claude processes work at the same time</div>
+  <div class="sec-sub">Each agent is a separate Claude Code process in its own terminal window. They don't know about each other's code — they coordinate only through BOARD.md, HANDOFFS.md, and locks.</div>
+
+  <div class="fleet">
+    <div class="agent-card green">
+      <div class="agent-name">🖼️ shell-agent</div>
+      <div class="agent-branch">agent/shell</div>
+      <div class="agent-task">Building: Next.js app shell, layout, routing, auth pages</div>
+      <div class="agent-status"><div class="dot-s working"></div> WORKING · Task 01, 02</div>
+    </div>
+    <div class="agent-card blue">
+      <div class="agent-name">🎨 canvas-agent</div>
+      <div class="agent-branch">agent/canvas</div>
+      <div class="agent-task">Building: HTML Canvas + Fabric.js, pan/zoom, shape rendering</div>
+      <div class="agent-status"><div class="dot-s working"></div> WORKING · Task 03, 04</div>
+    </div>
+    <div class="agent-card amber">
+      <div class="agent-name">🔧 toolbar-agent</div>
+      <div class="agent-branch">agent/toolbar</div>
+      <div class="agent-task">Building: Tool panel, select/move/resize, color picker</div>
+      <div class="agent-status"><div class="dot-s working"></div> WORKING · Task 07, 08</div>
+    </div>
+    <div class="agent-card purple">
+      <div class="agent-name">🔴 collab-agent</div>
+      <div class="agent-branch">agent/collab</div>
+      <div class="agent-task">Building: WebSocket server, Yjs CRDT sync, presence cursors</div>
+      <div class="agent-status"><div class="dot-s working"></div> WORKING · Task 09, 10</div>
+    </div>
+    <div class="agent-card cyan">
+      <div class="agent-name">📤 export-agent</div>
+      <div class="agent-branch">agent/export</div>
+      <div class="agent-task">Building: PNG export pipeline, canvas-to-blob conversion</div>
+      <div class="agent-status"><div class="dot-s working"></div> WORKING · Task 12</div>
+    </div>
+  </div>
+
+  <p style="color:var(--t2);font-size:0.85rem;margin:4px 0 20px;">Conductor (the main Claude session) monitors all 5 with <code>fleet-scan.sh</code> every 4 minutes. If one gets blocked on a permission prompt, it answers it. If one drifts from spec, it flags it.</p>
+
+  <!-- What they share -->
+  <div class="term">
+    <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div><span class="term-title">HANDOFFS.md — agents leaving notes for each other</span></div>
+    <div class="term-body">
+<span class="t-dim">[10:14] canvas-agent → toolbar-agent</span><br>
+<span class="t-white">Subject: Canvas element IDs — use fabric object.id not index</span><br>
+<span class="t-dim">Detail: Fabric.js doesn't give stable array indices when objects are reordered.</span><br>
+<span class="t-dim">I added an id generator (nanoid) to every shape on creation. Your toolbar</span><br>
+<span class="t-dim">should target objects by object.id, not canvas.getObjects()[idx].</span><br>
+<br>
+<span class="t-dim">[10:31] collab-agent → all</span><br>
+<span class="t-white">Subject: Yjs doc key — use "canvas" not "document"</span><br>
+<span class="t-dim">Detail: I initialized the Y.Doc with key "canvas". WebSocket provider</span><br>
+<span class="t-dim">is at ws://localhost:1234. All agents syncing canvas state should use</span><br>
+<span class="t-dim">this key. canvas-agent: I left a yjsProvider export in lib/collab.ts.</span><br>
+<br>
+<span class="t-dim">[10:45] shell-agent → canvas-agent</span><br>
+<span class="t-white">Subject: Canvas route is /editor/[fileId]</span><br>
+<span class="t-dim">Detail: Auth is done. The canvas lives at /editor/[fileId]. User object</span><br>
+<span class="t-dim">is in session.user. FileId comes from URL params. I created a stub</span><br>
+<span class="t-dim">EditorLayout that expects a &lt;Canvas /&gt; component at src/components/Canvas.tsx</span><br>
+    </div>
+  </div>
+
+  <div class="board">
+    <div class="board-col ready">
+      <h4>READY</h4>
+      <div class="board-task"><span class="num">#05</span><strong>Text tool</strong>canvas-agent</div>
+      <div class="board-task"><span class="num">#06</span><strong>Layers panel</strong>toolbar-agent</div>
+      <div class="board-task"><span class="num">#11</span><strong>Presence cursors</strong>collab-agent</div>
+      <div class="board-task"><span class="num">#13</span><strong>File manager</strong>shell-agent</div>
+    </div>
+    <div class="board-col inprog">
+      <h4>IN PROGRESS</h4>
+      <div class="board-task"><span class="num">#03</span><strong>Canvas + pan/zoom</strong>canvas-agent 🔒</div>
+      <div class="board-task"><span class="num">#07</span><strong>Select/move/resize</strong>toolbar-agent 🔒</div>
+      <div class="board-task"><span class="num">#09</span><strong>WebSocket server</strong>collab-agent 🔒</div>
+      <div class="board-task"><span class="num">#12</span><strong>PNG export</strong>export-agent 🔒</div>
+    </div>
+    <div class="board-col done">
+      <h4>DONE</h4>
+      <div class="board-task"><span class="num">#01</span><strong>App shell + routing</strong>✓ merged</div>
+      <div class="board-task"><span class="num">#02</span><strong>Auth</strong>✓ merged</div>
+      <div class="board-task"><span class="num">#04</span><strong>Rect + ellipse</strong>✓ merged</div>
+      <div class="board-task"><span class="num">#08</span><strong>Color picker</strong>✓ merged</div>
+      <div class="board-task"><span class="num">#10</span><strong>Yjs CRDT</strong>✓ merged</div>
+    </div>
+  </div>
+</div>
+
+<!-- ─────────────────────────────── STEP 5 ─── -->
+<div class="section">
+  <div class="sec-label">Step 5 of 6</div>
+  <div class="sec-title">Human reviews once, agents fix automatically</div>
+  <div class="sec-sub">After each major slice is built, the conductor runs /self-test and packages a review. The human opens one HTML file in a browser.</div>
+
+  <div class="chat">
+    <div class="bubble claude">
+      <span class="who">Conductor Claude</span>
+      Canvas slice is done. I ran self-test (11/12 checks pass — text tool cursor is misaligned). I've packaged a review with a screenshot of the canvas, the failing test, and two questions.<br><br>
+      👉 Open <code>review-pack-canvas.html</code> in your browser.
+    </div>
+    <div class="bubble human">
+      <span class="who">You</span>
+      [opens browser] Looks great. The cursor thing is fine for now. Ship it.
+    </div>
+    <div class="bubble claude">
+      <span class="who">Conductor Claude</span>
+      Got it. Creating PR, running drift check, merging. Starting next batch: text tool, layers panel, presence cursors — all three in parallel.
+    </div>
+  </div>
+  <p style="color:var(--t2);font-size:0.85rem;margin-top:8px;">← The human's total input so far: 3 sentences. Everything else was agents.</p>
+</div>
+
+<!-- ─────────────────────────────── STEP 6 ─── -->
+<div class="section">
+  <div class="sec-label">Step 6 of 6</div>
+  <div class="sec-title">Working app in a fraction of the time</div>
+  <div class="sec-sub">Here's the real difference. Sequential means tasks queue up. Parallel means walls of tasks collapse at the same time.</div>
+
+  <div class="timeline-compare">
+    <div class="tl-bar-wrap">
+      <div class="tl-label">Traditional (one developer, sequential)</div>
+      <div style="display:flex;gap:3px;margin-bottom:6px;">
+        <div class="tl-seg" style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.25);color:var(--a);">Shell</div>
+        <div class="tl-seg" style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.25);color:var(--a);">Auth</div>
+        <div class="tl-seg" style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.25);color:var(--a);">Canvas</div>
+        <div class="tl-seg" style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.25);color:var(--a);">Shapes</div>
+        <div class="tl-seg" style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.25);color:var(--a);">Text</div>
+        <div class="tl-seg" style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.25);color:var(--a);">Toolbar</div>
+        <div class="tl-seg" style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.25);color:var(--a);">Collab</div>
+        <div class="tl-seg" style="background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.25);color:var(--a);">Export</div>
+      </div>
+      <div style="font-size:0.78rem;color:var(--r);font-weight:700;">8 tasks end-to-end · ~16 hours</div>
+    </div>
+
+    <div style="border-top:1px solid var(--brd);margin:20px 0;"></div>
+
+    <div class="tl-bar-wrap">
+      <div class="tl-label">ay-framework (5 agents in parallel)</div>
+
+      <div style="display:grid;grid-template-columns:90px 1fr;gap:8px;margin-bottom:8px;align-items:center;">
+        <div style="font-size:0.72rem;color:var(--t3);">shell-agent</div>
+        <div style="display:flex;gap:3px;">
+          <div class="tl-seg" style="background:rgba(34,197,94,0.08);border:1px solid rgba(34,197,94,0.22);color:var(--gl);flex:1;">Shell</div>
+          <div class="tl-seg" style="background:rgba(34,197,94,0.08);border:1px solid rgba(34,197,94,0.22);color:var(--gl);flex:1;">Auth</div>
+          <div class="tl-seg" style="background:rgba(34,197,94,0.08);border:1px solid rgba(34,197,94,0.22);color:var(--gl);flex:1;">Files</div>
+          <div style="flex:5"></div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:90px 1fr;gap:8px;margin-bottom:8px;align-items:center;">
+        <div style="font-size:0.72rem;color:var(--t3);">canvas-agent</div>
+        <div style="display:flex;gap:3px;">
+          <div class="tl-seg" style="background:rgba(96,165,250,0.08);border:1px solid rgba(96,165,250,0.22);color:var(--b);flex:2;">Canvas + Shapes</div>
+          <div class="tl-seg" style="background:rgba(96,165,250,0.08);border:1px solid rgba(96,165,250,0.22);color:var(--b);flex:1.5;">Text tool</div>
+          <div style="flex:3"></div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:90px 1fr;gap:8px;margin-bottom:8px;align-items:center;">
+        <div style="font-size:0.72rem;color:var(--t3);">toolbar-agent</div>
+        <div style="display:flex;gap:3px;">
+          <div class="tl-seg" style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.22);color:var(--a);flex:2;">Select+Color</div>
+          <div class="tl-seg" style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.22);color:var(--a);flex:1.5;">Layers</div>
+          <div style="flex:3"></div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:90px 1fr;gap:8px;margin-bottom:8px;align-items:center;">
+        <div style="font-size:0.72rem;color:var(--t3);">collab-agent</div>
+        <div style="display:flex;gap:3px;">
+          <div class="tl-seg" style="background:rgba(139,92,246,0.1);border:1px solid rgba(139,92,246,0.25);color:var(--pl);flex:2;">WebSocket+Yjs</div>
+          <div class="tl-seg" style="background:rgba(139,92,246,0.1);border:1px solid rgba(139,92,246,0.25);color:var(--pl);flex:1.5;">Cursors</div>
+          <div style="flex:3"></div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:90px 1fr;gap:8px;margin-bottom:16px;align-items:center;">
+        <div style="font-size:0.72rem;color:var(--t3);">export-agent</div>
+        <div style="display:flex;gap:3px;">
+          <div class="tl-seg" style="background:rgba(34,211,238,0.08);border:1px solid rgba(34,211,238,0.22);color:var(--cy);flex:2;">PNG Export</div>
+          <div style="flex:6"></div>
+        </div>
+      </div>
+
+      <div style="font-size:0.78rem;color:var(--gl);font-weight:700;">Same 8+ tasks · ~5 hours · 3× faster</div>
+    </div>
+  </div>
+
+  <!-- Final results -->
+  <div class="result-grid">
+    <div class="result-card">
+      <div class="result-icon">🎨</div>
+      <h4>Canvas editor</h4>
+      <p>Shapes, text, layers, pan & zoom</p>
+    </div>
+    <div class="result-card">
+      <div class="result-icon">🔴</div>
+      <h4>Real-time collab</h4>
+      <p>Yjs CRDT, presence cursors, WebSocket</p>
+    </div>
+    <div class="result-card">
+      <div class="result-icon">🔐</div>
+      <h4>Auth + file manager</h4>
+      <p>Login, signup, files list</p>
+    </div>
+    <div class="result-card">
+      <div class="result-icon">📤</div>
+      <h4>PNG export</h4>
+      <p>Canvas-to-blob, download button</p>
+    </div>
+    <div class="result-card">
+      <div class="result-icon">✅</div>
+      <h4>Self-tested</h4>
+      <p>Each slice reviewed before merge</p>
+    </div>
+    <div class="result-card">
+      <div class="result-icon">📝</div>
+      <h4>Clean history</h4>
+      <p>One PR per agent slice, no conflicts</p>
+    </div>
+  </div>
+</div>
+
+<hr>
+
+<!-- TL;DR -->
+<div class="section" style="padding-bottom:80px;">
+  <div class="sec-label">TL;DR — the whole thing in one view</div>
+  <div class="sec-title">What the user actually does</div>
+  <div class="sec-sub">From empty folder to working Figma-like app. Human input highlighted.</div>
+
+  <div class="term">
+    <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div><span class="term-title">The complete flow</span></div>
+    <div class="term-body">
+<span class="t-blue">👤 USER:</span>  <span class="t-white">npx ay-framework</span>                        <span class="t-dim"># 30 seconds</span><br>
+<span class="t-blue">👤 USER:</span>  <span class="t-white">build me a Figma-like tool</span>                 <span class="t-dim"># 1 sentence</span><br>
+<span class="t-green">🤖 CLAUDE:</span> <span class="t-dim">First Contact → 24 tasks → 5 agents → 5 worktrees</span><br>
+<span class="t-blue">👤 USER:</span>  <span class="t-white">yes, go ahead</span>                              <span class="t-dim"># approval #1</span><br>
+<span class="t-green">🤖 AGENTS:</span> <span class="t-dim">5 Claudes working in parallel, writing to their own branches</span><br>
+<span class="t-green">🤖 AGENTS:</span> <span class="t-dim">leaving HANDOFFS for each other, updating BOARD as they go</span><br>
+<span class="t-green">🤖 AGENTS:</span> <span class="t-dim">self-testing each slice, packaging review packs</span><br>
+<span class="t-blue">👤 USER:</span>  <span class="t-white">looks good, ship it</span>                         <span class="t-dim"># approval #2 (per major slice)</span><br>
+<span class="t-green">🤖 CLAUDE:</span> <span class="t-dim">drift check → PR → merge → next batch of tasks</span><br>
+<span class="t-dim">...</span><br>
+<span class="t-green">✓</span>  <span class="t-white">Working Figma-like app. 5 hours. 3× faster than sequential.</span><br>
+    </div>
+  </div>
+</div>
+
+</div><!-- /wrap -->
+
+<hr>
+<footer>
+  <p>ay-framework · <a href="https://github.com/walidboulanouar/ay-framework">github.com/walidboulanouar/ay-framework</a> · <code>npx ay-framework</code></p>
+</footer>
+
+<script src="Human/assets/copy.js"></script>
+</body>
+</html>

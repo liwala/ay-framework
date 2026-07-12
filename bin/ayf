@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
-# ayf - AY Framework CLI
-# Install the gstack agent swarm framework into any project.
-# Usage: ayf init | ayf add agent|skill|task | ayf status | ayf doctor
+# ayf -- AY Framework CLI
+#
+# Thin wrapper around bin/install.js (the canonical, cross-platform installer).
+#   init / install / upgrade  -> delegate to node bin/install.js
+#   status / doctor / add / scan -> native bash (no install.js equivalent)
+#
+# This kills the drift surface that broke the old bash CLI: install logic lives
+# in exactly one place (install.js). status/doctor/add only READ the installed
+# layout, so they stay here and were fixed to match the current template names
+# (_template.md, skills/_template/, tracking in templates/tracking/).
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FRAMEWORK_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+INSTALL_JS="$SCRIPT_DIR/install.js"
 AYF_VERSION="$(node -p "require('$FRAMEWORK_DIR/package.json').version" 2>/dev/null || cat "$FRAMEWORK_DIR/VERSION" 2>/dev/null || echo "unknown")"
 TEMPLATES_DIR="$FRAMEWORK_DIR/templates"
 PROJECT_DIR="$(pwd)"
@@ -32,115 +40,40 @@ print_info() { echo -e "  ${BLUE}>${NC} $1"; }
 print_warn() { echo -e "  ${YELLOW}!${NC} $1"; }
 print_error() { echo -e "  ${RED}x${NC} $1"; }
 
-# ─── INIT ───────────────────────────────────────────────────────────────────
+require_install_js() {
+  if [[ ! -f "$INSTALL_JS" ]]; then
+    print_error "Installer not found: $INSTALL_JS"
+    exit 1
+  fi
+  if ! command -v node >/dev/null 2>&1; then
+    print_error "node is required to run the installer. Install Node.js and retry."
+    exit 1
+  fi
+}
+
+# ─── INIT / INSTALL (delegates to install.js) ────────────────────────────────
 
 cmd_init() {
-  print_header
-
-  local project_name="${1:-}"
-  if [[ -z "$project_name" ]]; then
-    project_name="$(basename "$PROJECT_DIR")"
-    echo -e "  Project: ${BOLD}$project_name${NC} (from directory name)"
-    echo -e "  Path:    $PROJECT_DIR"
-    echo ""
-    read -p "  Continue? [Y/n] " confirm
-    if [[ "${confirm:-Y}" =~ ^[Nn] ]]; then
-      echo "  Aborted."
-      exit 0
-    fi
-  fi
-
-  echo ""
-  echo -e "${BOLD}Installing AY Framework...${NC}"
-  echo ""
-
-  # Create .claude directory structure
-  mkdir -p "$PROJECT_DIR/.claude/agents"
-  mkdir -p "$PROJECT_DIR/.claude/commands"
-  mkdir -p "$PROJECT_DIR/.claude/skills"
-  mkdir -p "$PROJECT_DIR/.ay/tracking/locks"
-  mkdir -p "$PROJECT_DIR/.ay/plans"
-  mkdir -p "$PROJECT_DIR/.ay/retros"
-  mkdir -p "$PROJECT_DIR/.ay/tasks"
-
-  # Copy router CLAUDE.md
-  if [[ -f "$PROJECT_DIR/CLAUDE.md" ]]; then
-    print_warn "CLAUDE.md exists -- backing up to CLAUDE.md.backup"
-    cp "$PROJECT_DIR/CLAUDE.md" "$PROJECT_DIR/CLAUDE.md.backup"
-  fi
-  sed "s/{{PROJECT_NAME}}/$project_name/g" "$TEMPLATES_DIR/CLAUDE.md" > "$PROJECT_DIR/CLAUDE.md"
-  print_success "CLAUDE.md (router)"
-
-  # Copy mode files
-  for mode in PLAN BUILD REVIEW QA SHIP RETRO; do
-    sed "s/{{PROJECT_NAME}}/$project_name/g" "$TEMPLATES_DIR/modes/CLAUDE-${mode}.md" > "$PROJECT_DIR/.claude/CLAUDE-${mode}.md"
-  done
-  print_success "6 mode files (PLAN, BUILD, REVIEW, QA, SHIP, RETRO)"
-
-  # Copy command files
-  local cmd_count=0
-  for cmd_file in "$TEMPLATES_DIR/commands/"*.md; do
-    if [[ -f "$cmd_file" ]]; then
-      cp "$cmd_file" "$PROJECT_DIR/.claude/commands/"
-      cmd_count=$((cmd_count + 1))
-    fi
-  done
-  print_success "$cmd_count command files"
-
-  # Copy tracking files
-  for track_file in BOARD.md AGENTS-LOG.md CHANGELOG.md DECISIONS.md HANDOFFS.md BLOCKERS.md METRICS.md; do
-    sed "s/{{PROJECT_NAME}}/$project_name/g" "$TEMPLATES_DIR/../tracking/$track_file" > "$PROJECT_DIR/.ay/tracking/$track_file"
-  done
-  touch "$PROJECT_DIR/.ay/tracking/locks/.gitkeep"
-  print_success "Tracking layer (BOARD, HANDOFFS, locks, etc.)"
-
-  # Copy agent template
-  cp "$TEMPLATES_DIR/agents/agent-template.md" "$PROJECT_DIR/.claude/agents/"
-  print_success "Agent template"
-
-  # Copy skill template
-  mkdir -p "$PROJECT_DIR/.claude/skills/skill-template"
-  cp "$TEMPLATES_DIR/skills/skill-template/SKILL.md" "$PROJECT_DIR/.claude/skills/skill-template/"
-  print_success "Skill template"
-
-  # Copy task template
-  cp "$TEMPLATES_DIR/tasks/task-template.md" "$PROJECT_DIR/.ay/tasks/"
-  print_success "Task template"
-
-  # Copy framework docs
-  cp "$FRAMEWORK_DIR/docs/FRAMEWORK.md" "$PROJECT_DIR/docs/"
-  print_success "Framework documentation"
-
-  # Create VERSION file
-  echo "$AYF_VERSION" > "$PROJECT_DIR/VERSION"
-  print_success "VERSION file"
-
-  # Create settings.json if not exists
-  if [[ ! -f "$PROJECT_DIR/.claude/settings.json" ]]; then
-    cat > "$PROJECT_DIR/.claude/settings.json" << 'SETTINGS'
-{
-  "permissions": {
-    "allow": [],
-    "deny": []
-  },
-  "mcpServers": {}
+  require_install_js
+  # Pass through any flags (--local, --global, --yes, --runtime=...).
+  # With no flags, install.js runs its interactive runtime/location picker.
+  # Note: a positional project name is no longer used -- install.js injects an
+  # "## AY Framework" section into the existing CLAUDE.md instead of templating one.
+  exec node "$INSTALL_JS" "$@"
 }
-SETTINGS
-    print_success "settings.json"
-  else
-    print_info "settings.json already exists -- skipped"
-  fi
 
+# ─── UPGRADE (delegates to install.js) ───────────────────────────────────────
+
+cmd_upgrade() {
+  require_install_js
+  print_header
+  print_info "Refreshing framework files via the installer..."
+  print_info "Modes + commands are overwritten; tracking, agents, skills, and tasks are preserved."
   echo ""
-  echo -e "${GREEN}${BOLD}Framework installed.${NC}"
-  echo ""
-  echo "  Next steps:"
-  echo "    1. Edit CLAUDE.md with your project details"
-  echo "    2. Add agents:  ayf add agent <name> <scope>"
-  echo "    3. Add tasks:   ayf add task <number> <title>"
-  echo "    4. Add skills:  ayf add skill <name>"
-  echo "    5. Open Claude Code and run /go"
-  echo ""
+  # Re-running the installer overwrites mode/command files, but skips existing
+  # tracking files and only re-injects CLAUDE.md if the marker is missing --
+  # exactly the "upgrade" contract. --local targets the current project.
+  exec node "$INSTALL_JS" --local --yes
 }
 
 # ─── ADD AGENT ──────────────────────────────────────────────────────────────
@@ -161,7 +94,14 @@ cmd_add_agent() {
     exit 1
   fi
 
+  local tpl="$TEMPLATES_DIR/agents/_template.md"
+  if [[ ! -f "$tpl" ]]; then
+    print_error "Agent template missing: $tpl"
+    exit 1
+  fi
+
   local agent_file="$PROJECT_DIR/.claude/agents/${name}.md"
+  mkdir -p "$PROJECT_DIR/.claude/agents"
 
   if [[ -f "$agent_file" ]]; then
     print_warn "Agent '$name' already exists. Overwrite? [y/N]"
@@ -172,12 +112,15 @@ cmd_add_agent() {
     fi
   fi
 
-  sed -e "s/{{AGENT_NAME}}/$name/g" \
-      -e "s|{{SCOPE}}|$scope|g" \
-      "$TEMPLATES_DIR/agents/agent-template.md" > "$agent_file"
+  # Substitute {{AGENT_NAME}}, then swap the two example owned-dirs for the
+  # provided scope. If the template layout changes, the sed no-ops gracefully.
+  sed -e "s/{{AGENT_NAME}}/$name/g" "$tpl" \
+    | sed -e "s|^- \`src/{{module}}/\`|- \`${scope%/}/\`|" \
+          -e "\|^- \`tests/{{module}}/\`$|d" \
+    > "$agent_file"
 
   print_success "Agent created: .claude/agents/${name}.md"
-  print_info "Edit the file to add skills and customize the scope."
+  print_info "Edit the file to add skills and refine the scope."
 }
 
 # ─── ADD SKILL ──────────────────────────────────────────────────────────────
@@ -191,15 +134,20 @@ cmd_add_skill() {
     exit 1
   fi
 
-  local skill_dir="$PROJECT_DIR/.claude/skills/${name}"
+  local tpl="$TEMPLATES_DIR/skills/_template/SKILL.md"
+  if [[ ! -f "$tpl" ]]; then
+    print_error "Skill template missing: $tpl"
+    exit 1
+  fi
 
+  local skill_dir="$PROJECT_DIR/.claude/skills/${name}"
   if [[ -d "$skill_dir" ]]; then
     print_warn "Skill '$name' already exists."
     exit 1
   fi
 
   mkdir -p "$skill_dir"
-  sed "s/{{SKILL_NAME}}/$name/g" "$TEMPLATES_DIR/skills/skill-template/SKILL.md" > "$skill_dir/SKILL.md"
+  sed "s/{{SKILL_NAME}}/$name/g" "$tpl" > "$skill_dir/SKILL.md"
 
   print_success "Skill created: .claude/skills/${name}/SKILL.md"
   print_info "Add domain knowledge, API references, and patterns to the SKILL.md file."
@@ -217,11 +165,18 @@ cmd_add_task() {
     exit 1
   fi
 
+  local tpl="$TEMPLATES_DIR/tasks/_template.md"
+  if [[ ! -f "$tpl" ]]; then
+    print_error "Task template missing: $tpl"
+    exit 1
+  fi
+
   # Zero-pad the number
   local padded
   padded=$(printf "%02d" "$number")
   local slug
   slug=$(echo "$title" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr -cd 'a-z0-9-')
+  mkdir -p "$PROJECT_DIR/.ay/tasks"
   local task_file="$PROJECT_DIR/.ay/tasks/${padded}-${slug}.md"
 
   if [[ -f "$task_file" ]]; then
@@ -231,7 +186,7 @@ cmd_add_task() {
 
   sed -e "s/{{TASK_NUMBER}}/$padded/g" \
       -e "s/{{TASK_TITLE}}/$title/g" \
-      "$TEMPLATES_DIR/tasks/task-template.md" > "$task_file"
+      "$tpl" > "$task_file"
 
   # Add to BOARD.md if it exists
   local board="$PROJECT_DIR/.ay/tracking/BOARD.md"
@@ -253,11 +208,11 @@ cmd_status() {
     exit 1
   fi
 
-  # Count components
+  # Count components (exclude templates: _template.md / _template/)
   local agents=0 skills=0 tasks=0 commands=0 modes=0 locked=0
 
   [[ -d "$PROJECT_DIR/.claude/agents" ]] && agents=$(find "$PROJECT_DIR/.claude/agents" -name "*.md" ! -name "_template.md" 2>/dev/null | wc -l | tr -d ' ')
-  [[ -d "$PROJECT_DIR/.claude/skills" ]] && skills=$(find "$PROJECT_DIR/.claude/skills" -mindepth 1 -maxdepth 1 -type d ! -name "skill-template" 2>/dev/null | wc -l | tr -d ' ')
+  [[ -d "$PROJECT_DIR/.claude/skills" ]] && skills=$(find "$PROJECT_DIR/.claude/skills" -mindepth 1 -maxdepth 1 -type d ! -name "_template" 2>/dev/null | wc -l | tr -d ' ')
   [[ -d "$PROJECT_DIR/.ay/tasks" ]] && tasks=$(find "$PROJECT_DIR/.ay/tasks" -name "*.md" ! -name "_template.md" 2>/dev/null | wc -l | tr -d ' ')
   [[ -d "$PROJECT_DIR/.claude/commands" ]] && commands=$(find "$PROJECT_DIR/.claude/commands" -name "*.md" 2>/dev/null | wc -l | tr -d ' ')
   [[ -d "$PROJECT_DIR/.claude" ]] && modes=$(find "$PROJECT_DIR/.claude" -name "CLAUDE-*.md" 2>/dev/null | wc -l | tr -d ' ')
@@ -296,6 +251,7 @@ cmd_status() {
     echo -e "  ${BOLD}Active Locks${NC}"
     echo "  ────────────────────────────"
     for lock in "$PROJECT_DIR/.ay/tracking/locks/"*.lock; do
+      [[ -f "$lock" ]] || continue
       local task_id
       task_id=$(basename "$lock" .lock)
       echo -e "  ${YELLOW}LOCKED${NC} $task_id"
@@ -308,7 +264,8 @@ cmd_status() {
     echo -e "  ${BOLD}Agents${NC}"
     echo "  ────────────────────────────"
     for agent in "$PROJECT_DIR/.claude/agents/"*.md; do
-      [[ "$(basename "$agent")" == "agent-template.md" ]] && continue
+      [[ -f "$agent" ]] || continue
+      [[ "$(basename "$agent")" == "_template.md" ]] && continue
       local aname
       aname=$(basename "$agent" .md)
       echo -e "  ${GREEN}*${NC} $aname"
@@ -382,7 +339,7 @@ cmd_doctor() {
 
   # Check tasks
   local task_count
-  task_count=$(find "$PROJECT_DIR/.ay/tasks" -name "*.md" ! -name "task-template.md" 2>/dev/null | wc -l | tr -d ' ')
+  task_count=$(find "$PROJECT_DIR/.ay/tasks" -name "*.md" ! -name "_template.md" 2>/dev/null | wc -l | tr -d ' ')
   if [[ "$task_count" -gt 0 ]]; then
     print_success "$task_count task(s) defined"
   else
@@ -398,35 +355,31 @@ cmd_doctor() {
   echo ""
 }
 
-# ─── UPGRADE ────────────────────────────────────────────────────────────────
+# ─── RELEASE ────────────────────────────────────────────────────────────────
 
-cmd_upgrade() {
-  print_header
-  echo -e "  ${BOLD}Upgrading framework files...${NC}"
-  echo ""
+cmd_release() {
+  local bump="${1:-}"
 
-  # Only upgrade mode files and commands -- never touch CLAUDE.md, agents, skills, tasks, tracking
-  for mode in PLAN BUILD REVIEW QA SHIP RETRO; do
-    local src="$TEMPLATES_DIR/modes/CLAUDE-${mode}.md"
-    local dst="$PROJECT_DIR/.claude/CLAUDE-${mode}.md"
-    if [[ -f "$src" ]]; then
-      cp "$src" "$dst"
-      print_success "Mode: $mode"
-    fi
-  done
+  if [[ -z "$bump" ]]; then
+    print_error "Usage: ayf release <patch|minor|major|x.y.z> [--dry-run]"
+    echo "  Example: ayf release patch          # 1.5.0 -> 1.5.1"
+    echo "           ayf release minor          # 1.5.0 -> 1.6.0"
+    echo "           ayf release major          # 1.5.0 -> 2.0.0"
+    echo "           ayf release patch --dry-run"
+    exit 1
+  fi
 
-  for cmd_file in "$TEMPLATES_DIR/commands/"*.md; do
-    if [[ -f "$cmd_file" ]]; then
-      cp "$cmd_file" "$PROJECT_DIR/.claude/commands/"
-      print_success "Command: $(basename "$cmd_file" .md)"
-    fi
-  done
+  case "$bump" in
+    patch|minor|major) : ;;                       # semver bump keyword
+    [0-9]*.[0-9]*.[0-9]*) : ;;                     # explicit x.y.z
+    *) print_error "Invalid bump: '$bump' (use patch, minor, major, or x.y.z)"; exit 1 ;;
+  esac
 
-  cp "$FRAMEWORK_DIR/docs/FRAMEWORK.md" "$PROJECT_DIR/docs/" 2>/dev/null && print_success "FRAMEWORK.md"
+  local script="$SCRIPT_DIR/release.sh"
+  [[ -f "$script" ]] || { print_error "release.sh not found at $script"; exit 1; }
 
-  echo ""
-  echo -e "  ${GREEN}${BOLD}Upgrade complete.${NC} Modes and commands updated. Your agents, skills, tasks, and tracking are untouched."
-  echo ""
+  # Forward the bump keyword plus any flags (e.g. --dry-run) straight through.
+  bash "$script" "$@"
 }
 
 # ─── HELP ───────────────────────────────────────────────────────────────────
@@ -436,24 +389,25 @@ cmd_help() {
   echo "  Usage: ayf <command> [args]"
   echo ""
   echo "  Commands:"
-  echo "    init [name]              Install framework into current project"
+  echo "    init [flags]             Install framework (delegates to install.js)"
+  echo "                             flags: --local --global --yes --runtime=<rt>"
   echo "    scan                     Scan project: stack, tools, config, suggestions"
   echo "    add agent <name> <scope> Add a new agent definition"
   echo "    add skill <name>         Add a new skill pack"
   echo "    add task <num> <title>   Add a new task file"
   echo "    status                   Show framework status and pipeline"
   echo "    doctor                   Health check -- find missing components"
-  echo "    upgrade                  Update modes and commands to latest"
+  echo "    upgrade                  Refresh modes + commands (delegates to install.js)"
+  echo "    release <bump>           Cut a release: bump, changelog, smoke, tag, publish"
+  echo "                             bump: patch | minor | major | x.y.z  [--dry-run]"
   echo "    version                  Show version"
   echo "    help                     Show this help"
   echo ""
   echo "  Examples:"
-  echo "    cd my-project && ayf init"
+  echo "    cd my-project && ayf init --local --yes"
   echo "    ayf add agent api-builder packages/api/"
-  echo "    ayf add agent web-builder apps/web/"
   echo "    ayf add skill nextjs-patterns"
   echo "    ayf add task 01 'Foundation and Setup'"
-  echo "    ayf add task 02 'Database Schema'"
   echo "    ayf status"
   echo ""
 }
@@ -465,7 +419,7 @@ main() {
   shift || true
 
   case "$cmd" in
-    init)     cmd_init "$@" ;;
+    init|install) cmd_init "$@" ;;
     add)
       local sub="${1:-}"
       shift || true
@@ -480,6 +434,7 @@ main() {
     status)   cmd_status ;;
     doctor)   cmd_doctor ;;
     upgrade)  cmd_upgrade ;;
+    release)  cmd_release "$@" ;;
     version)  echo "ayf $AYF_VERSION" ;;
     help|--help|-h) cmd_help ;;
     *)        print_error "Unknown command: $cmd"; cmd_help; exit 1 ;;

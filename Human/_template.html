@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<!--
+  ay-framework Human Guide — blank template
+  ──────────────────────────────────────────
+  1. Copy this file, rename it (e.g. setup-vercel.html)
+  2. Fill in PAGE TITLE, HERO TITLE, hero colour, and section content
+  3. Delete the comment blocks you don't need
+  4. Open in any browser — no server needed
+
+  Hero colour themes: (default purple) | green | amber | red | blue
+  Add the class to <div class="hero ...">
+
+  Available components (all in assets/base.css):
+    .term / .term-bar / .term-body          Terminal blocks
+    .callout.power/warn/info/success/danger Callout boxes
+    .mcp-card                               MCP setup card
+    .guide-grid / .guide-card              Card grid (index pages)
+    .quick-steps / .qs                      Numbered steps
+    .timeline / .tl-item                   Timeline
+    .compare / .before / .after            Side-by-side compare
+    .rules / .rule-row                     Decision table
+    .trigger-list / .trigger               Trigger list
+    .report-card                           Test result card
+    .capability-grid / .cap                Feature capability grid
+    .two-col / .three-col / .four-col      Column grids
+    .content-card                          Generic content card
+    .flow / .flow-step / .flow-box         Flow diagram
+
+  Copy buttons: add class="copy-btn" + data-copy="text" to any <button>
+  Or data-copy-target="#element-id" to copy the text of another element.
+-->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PAGE TITLE — ay-framework Human Guide</title>
+<link rel="stylesheet" href="assets/base.css">
+</head>
+<body>
+
+<!-- ── TOPBAR ── -->
+<div class="topbar">
+  <a href="index.html">Human Guides</a>
+  <span class="sep">/</span>
+  <span class="current">PAGE NAME</span>
+  <span class="spacer"></span>
+  <button class="theme-btn" onclick="toggleTheme()" title="Switch to light mode">☀</button>
+</div>
+
+<!-- ── HERO ── change "hero" to "hero green", "hero amber", "hero red", "hero blue" ── -->
+<div class="hero">
+  <div class="glow"></div><!-- ambient glow — colour auto-matches hero theme -->
+  <h1>🔌 HERO TITLE</h1>
+  <p>One or two sentences describing what this guide is about and who should read it.</p>
+  <div class="badges">
+    <!-- Badge colours: .g (green) .b (blue) .v (purple) .a (amber) .r (red) .c (cyan) -->
+    <span class="badge g">First badge</span>
+    <span class="badge b">Second badge</span>
+    <span class="badge v">Third badge</span>
+  </div>
+</div>
+
+<div class="wrap"><!-- Add class="wide" for 1100px max-width instead of 920px -->
+
+<!-- ════════════════════════════════════
+     SECTION — basic content section
+     ════════════════════════════════════ -->
+<div class="section">
+  <div class="sec-label">Section label (small all-caps)</div>
+  <div class="sec-title">Section heading</div>
+  <div class="sec-sub">Optional subtitle. Remove if not needed.</div>
+
+  <!-- ── TERMINAL BLOCK ── -->
+  <div class="term">
+    <div class="term-bar">
+      <div class="d dr"></div><div class="d dy"></div><div class="d dg"></div>
+      <span class="term-title">optional filename or description</span>
+    </div>
+    <!-- Add <button class="copy-btn" data-copy="...">Copy</button> for a copy button -->
+    <div class="term-body">
+      <span class="t-prompt">$</span> <span class="t-white">command here</span><br>
+      <span class="t-dim"># comment</span><br>
+      <span class="t-green">✓ success output</span><br>
+      <span class="t-red">✗ error output</span><br>
+      <span class="t-amber">⚠ warning output</span>
+    </div>
+  </div>
+
+  <!-- ── CALLOUT ── -->
+  <div class="callout info">
+    <strong>Info:</strong> Use .power (purple), .warn (amber), .info (blue), .success (green), .danger (red).
+  </div>
+
+</div><!-- /section -->
+
+
+<!-- ════════════════════════════════════
+     SECTION — numbered steps
+     ════════════════════════════════════ -->
+<div class="section">
+  <div class="sec-label">Setup</div>
+  <div class="sec-title">Step-by-step guide</div>
+
+  <div class="quick-steps">
+
+    <div class="qs">
+      <div class="qs-num n1">1</div>
+      <div class="qs-body">
+        <h3>Step title</h3>
+        <p>Step description. Link to other guides: <a href="index.html">example link</a></p>
+        <!-- optional terminal block inside a step -->
+      </div>
+    </div>
+
+    <div class="qs">
+      <div class="qs-num n2">2</div>
+      <div class="qs-body">
+        <h3>Step title</h3>
+        <p>Step description.</p>
+      </div>
+    </div>
+
+    <div class="qs">
+      <div class="qs-num n3">3</div>
+      <div class="qs-body">
+        <h3>Step title</h3>
+        <p>Step description.</p>
+      </div>
+    </div>
+
+  </div>
+</div><!-- /section -->
+
+
+<!-- ════════════════════════════════════
+     SECTION — MCP card
+     ════════════════════════════════════ -->
+<div class="section">
+  <div class="sec-label">Tool setup</div>
+  <div class="sec-title">MCP card example</div>
+
+  <div class="mcp-card">
+    <div class="mcp-header">
+      <div class="mcp-icon">🔌</div>
+      <div class="mcp-meta">
+        <div class="mcp-name">Tool Name MCP</div>
+        <div class="mcp-pkg">@package/name</div>
+        <div class="mcp-desc">What this tool gives agents the ability to do.</div>
+      </div>
+      <!-- Tag options: .tag-ui .tag-api .tag-db .tag-email .tag-infra -->
+      <div class="mcp-tag tag-ui">UI Testing</div>
+    </div>
+    <div class="mcp-steps">
+      <div class="step-label">Setup — N steps</div>
+      <div class="step">
+        <div class="step-n">1</div>
+        <div class="step-body">
+          <h4>Step heading</h4>
+          <p>Step description.</p>
+          <!-- terminal block here -->
+        </div>
+      </div>
+    </div>
+    <div class="unlocks">
+      <div class="unlocks-label">What agents can now do automatically</div>
+      <div class="unlock-row"><div class="unlock-icon">✅</div><div class="unlock-text"><strong>Capability name</strong> — what it enables</div></div>
+      <div class="unlock-row"><div class="unlock-icon">✅</div><div class="unlock-text"><strong>Capability name</strong> — what it enables</div></div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ════════════════════════════════════
+     SECTION — compare panels
+     ════════════════════════════════════ -->
+<div class="section">
+  <div class="sec-title">Compare: before vs after</div>
+  <div class="compare">
+    <div class="compare-side before">
+      <div class="compare-header">❌ Without this</div>
+      <div class="compare-body" style="color:var(--t2);font-size:0.82rem;line-height:1.6;">
+        Describe the bad situation.
+      </div>
+    </div>
+    <div class="compare-side after">
+      <div class="compare-header">✓ With this</div>
+      <div class="compare-body" style="color:var(--t2);font-size:0.82rem;line-height:1.6;">
+        Describe the improved situation.
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ════════════════════════════════════
+     SECTION — timeline
+     ════════════════════════════════════ -->
+<div class="section">
+  <div class="sec-title">Timeline example</div>
+  <div class="timeline">
+
+    <div class="tl-item">
+      <div class="tl-time">T+0:00</div>
+      <div class="tl-card">
+        <!-- .tl-who class options: .op .agent .user .jan .err -->
+        <div class="tl-who user">You</div>
+        <div class="tl-text">What happens at this time step.</div>
+        <!-- optional tag: .tag-working .tag-done .tag-blocked .tag-clean -->
+        <div class="tl-tag tag-working">status</div>
+      </div>
+    </div>
+
+    <div class="tl-item">
+      <div class="tl-time">T+0:05</div>
+      <div class="tl-card">
+        <div class="tl-who op">Operator</div>
+        <div class="tl-text">What the operator does.</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- ════════════════════════════════════
+     SECTION — decision table (rules)
+     ════════════════════════════════════ -->
+<div class="section">
+  <div class="sec-title">Decision table example</div>
+  <div class="rules">
+    <div class="rule-row header">
+      <div>Condition</div>
+      <div>Verdict</div>
+      <div>Action</div>
+    </div>
+    <div class="rule-row">
+      <div style="color:#4ade80">Condition A</div>
+      <div><div class="verdict-ok">PASS</div></div>
+      <div class="rule-desc">What happens when condition A is true.</div>
+    </div>
+    <div class="rule-row">
+      <div style="color:#f87171">Condition B</div>
+      <div><div class="verdict-rev">REVERT</div></div>
+      <div class="rule-desc">What happens when condition B is true.</div>
+    </div>
+    <div class="rule-row">
+      <div style="color:#fbbf24">Condition C</div>
+      <div><div class="verdict-rst">RESET</div></div>
+      <div class="rule-desc">What happens when condition C is true.</div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ════════════════════════════════════
+     SECTION — guide card grid
+     ════════════════════════════════════ -->
+<div class="section">
+  <div class="sec-title">Card grid example</div>
+  <div class="guide-grid">
+
+    <!-- Card colour options: .purple .blue .green .amber .red .cyan .pink .gray -->
+    <a class="guide-card green" href="other-page.html">
+      <!-- Optional badge: .badge-start .badge-req .badge-adv .badge-new -->
+      <div class="card-badge badge-start">Start here</div>
+      <div class="card-icon">🔌</div>
+      <div class="card-title">Card title</div>
+      <div class="card-desc">Short description of what this guide covers and who needs it.</div>
+      <div class="card-tags">
+        <span class="tag">Tag 1</span>
+        <span class="tag">Tag 2</span>
+      </div>
+    </a>
+
+    <a class="guide-card blue" href="other-page.html">
+      <div class="card-icon">🤖</div>
+      <div class="card-title">Another card</div>
+      <div class="card-desc">Description of the second card.</div>
+      <div class="card-tags"><span class="tag">Tag</span></div>
+    </a>
+
+  </div>
+</div>
+
+
+</div><!-- /wrap -->
+
+<hr>
+<footer>
+  <a href="index.html">← Back to Human Guides</a>
+  &nbsp;·&nbsp;
+  <a href="_template.html">View template source</a>
+</footer>
+
+<script src="assets/copy.js"></script>
+</body>
+</html>

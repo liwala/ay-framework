@@ -230,10 +230,133 @@ suggest_optimizations() {
   echo "$suggestions"
 }
 
+# ── Env -> Service Detection (task 20) ──────────────────────────────────────
+
+# Map a single detected service to its recommended MCP server name (or "" if
+# there is no well-known MCP for it, e.g. raw LLM-provider keys).
+service_mcp() {
+  case "$1" in
+    supabase) echo "supabase" ;;
+    postgres) echo "postgres" ;;
+    mysql)    echo "mysql" ;;
+    github)   echo "github" ;;
+    stripe)   echo "stripe" ;;
+    vercel)   echo "vercel" ;;
+    resend)   echo "resend" ;;
+    *)        echo "" ;;   # openai / anthropic: keys, no standard MCP server
+  esac
+}
+
+# Turn a comma-separated list into a JSON array body ("a","b"); empty -> "".
+csv_json() {
+  [[ -z "$1" ]] && { printf ''; return; }
+  echo "$1" | tr ',' '\n' | sed 's/.*/"&"/' | paste -sd, -
+}
+
+# Read .env / .env.local / .env.example in PROJECT_DIR, map well-known key
+# prefixes to service names, and derive recommended MCPs.
+# Emits: "services_csv|mcps_csv"
+detect_services() {
+  local services="" mcps="" seen_svc=" " seen_mcp=" "
+  local f path line key val svc mcp
+  for f in .env .env.local .env.example; do
+    path="$PROJECT_DIR/$f"
+    [[ -f "$path" ]] || continue
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      line="${line#"${line%%[![:space:]]*}"}"          # ltrim
+      [[ -z "$line" || "$line" == \#* ]] && continue    # skip blanks/comments
+      line="${line#export }"
+      [[ "$line" != *=* ]] && continue                  # no key=value
+      key="${line%%=*}"
+      key="${key%%[[:space:]]*}"                         # drop trailing spaces
+      val="${line#*=}"
+      case "$key" in
+        SUPABASE_*)  svc="supabase" ;;
+        OPENAI_*)    svc="openai" ;;
+        ANTHROPIC_*) svc="anthropic" ;;
+        STRIPE_*)    svc="stripe" ;;
+        RESEND_*)    svc="resend" ;;
+        GITHUB_*)    svc="github" ;;
+        VERCEL_*)    svc="vercel" ;;
+        DATABASE_URL)
+          if [[ "$val" == *mysql* ]]; then svc="mysql"; else svc="postgres"; fi ;;
+        *) svc="" ;;
+      esac
+      [[ -z "$svc" ]] && continue
+      if [[ "$seen_svc" != *" $svc "* ]]; then
+        seen_svc="$seen_svc$svc "
+        services="$services,$svc"
+      fi
+    done < "$path"
+  done
+  services="${services#,}"
+
+  if [[ -n "$services" ]]; then
+    local s
+    IFS=',' read -ra _svcs <<< "$services"
+    for s in "${_svcs[@]}"; do
+      mcp="$(service_mcp "$s")"
+      [[ -z "$mcp" ]] && continue
+      if [[ "$seen_mcp" != *" $mcp "* ]]; then
+        seen_mcp="$seen_mcp$mcp "
+        mcps="$mcps,$mcp"
+      fi
+    done
+  fi
+  mcps="${mcps#,}"
+
+  echo "$services|$mcps"
+}
+
+# Write .ay/detected-services.json = {services:[...], mcps:[...]}.
+write_services_json() {
+  local services="$1" mcps="$2" aydir="$PROJECT_DIR/.ay"
+  mkdir -p "$aydir" 2>/dev/null || return 0
+  printf '{\n  "services": [%s],\n  "mcps": [%s]\n}\n' \
+    "$(csv_json "$services")" "$(csv_json "$mcps")" > "$aydir/detected-services.json"
+}
+
+# Human-readable services + recommended-MCP table.
+print_services_human() {
+  local services="$1" mcps="$2" s m
+  echo -e "  ${BOLD}Detected Services${NC}"
+  if [[ -n "$services" ]]; then
+    IFS=',' read -ra _svcs <<< "$services"
+    for s in "${_svcs[@]}"; do
+      m="$(service_mcp "$s")"
+      if [[ -n "$m" ]]; then
+        ok "$s  ${DIM}-> MCP: $m${NC}"
+      else
+        ok "$s  ${DIM}(no standard MCP)${NC}"
+      fi
+    done
+    [[ -n "$mcps" ]] && info "Recommended MCPs: $mcps"
+  else
+    warn "No services detected in .env / .env.local / .env.example"
+  fi
+  echo ""
+}
+
 # ── Main Output ─────────────────────────────────────────────────────────────
 
 main() {
   local format="${2:-human}"
+
+  # Env -> service detection (task 20). Computed in every mode.
+  local services_raw services mcps
+  services_raw=$(detect_services)
+  IFS='|' read -r services mcps <<< "$services_raw"
+
+  # `detect` mode: env -> services only (used by `ayf detect`).
+  if [[ "$format" == "detect" ]]; then
+    echo ""
+    echo -e "  ${BOLD}${CYAN}Service Detection${NC}"
+    echo "  ────────────────────────────────────────"
+    echo ""
+    print_services_human "$services" "$mcps"
+    write_services_json "$services" "$mcps"
+    return
+  fi
 
   # Run all detectors
   local stack_raw tools configs structure size_raw
@@ -258,6 +381,9 @@ main() {
     tools_json=$(echo "$tools" | tr ',' '\n' | sed 's/.*/"&"/' | paste -sd, -)
     configs_json=$(echo "$configs" | tr ',' '\n' | sed 's/.*/"&"/' | paste -sd, -)
     suggestions_json=$(echo "$suggestions" | tr '|' '\n' | sed 's/.*/"&"/' | paste -sd, -)
+    local services_json mcps_json
+    services_json=$(csv_json "$services")
+    mcps_json=$(csv_json "$mcps")
 
     cat <<ENDJSON
 {
@@ -273,6 +399,8 @@ main() {
   "last_commit": "${last_commit:-never}",
   "tools_installed": [${tools_json:-}],
   "existing_config": [${configs_json:-}],
+  "services": [${services_json:-}],
+  "mcps": [${mcps_json:-}],
   "suggestions": [${suggestions_json:-}]
 }
 ENDJSON
@@ -300,6 +428,10 @@ ENDJSON
     [[ -n "$pkg_manager" ]] && echo -e "  Pkg manager:   $pkg_manager"
     echo ""
   fi
+
+  # Detected services from .env (task 20) + persist the machine-readable file.
+  print_services_human "$services" "$mcps"
+  write_services_json "$services" "$mcps"
 
   echo -e "  ${BOLD}Tools Installed${NC}"
   if [[ -n "$tools" ]]; then

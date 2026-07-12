@@ -8,3 +8,7 @@ docs/ROADMAP.md
 .ay/
 .claude/worktrees/
 nul
+
+# ay-framework
+.ay/locks/
+.ay/sessions/

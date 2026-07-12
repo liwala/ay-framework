@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MCP Setup — ay-framework Human Guide</title>
+<link rel="stylesheet" href="assets/base.css">
+</head>
+<body>
+
+<div class="topbar">
+  <a href="index.html">Human Guides</a>
+  <span class="sep">/</span>
+  <span class="current">MCP Setup</span>
+  <span class="spacer"></span>
+  <button class="theme-btn" onclick="toggleTheme()" title="Switch to light mode">☀</button>
+</div>
+
+<div class="hero">
+  <div class="glow"></div>
+  <h1>🔌 MCP Setup</h1>
+  <p>Model Context Protocol servers give agents eyes and hands beyond file editing. Install these once — every agent in every project on this machine gets them automatically.</p>
+  <div class="badges">
+    <span class="badge b">~15 min total setup</span>
+    <span class="badge g">Install once, use everywhere</span>
+    <span class="badge v">Unlocks: autonomous testing</span>
+  </div>
+</div>
+
+<div class="wrap">
+
+<div class="section">
+  <div class="sec-label">What MCPs do</div>
+  <div class="sec-title">Without MCPs vs With MCPs</div>
+
+  <div class="compare">
+    <div class="compare-side before">
+      <div class="compare-header">❌ Without MCPs</div>
+      <div class="compare-body" style="color:#94a3b8;font-size:0.82rem;line-height:1.6;">
+        Agent builds login form → says "done" → you open the browser to test → you find a bug → you tell the agent → it fixes → you test again → repeat.
+      </div>
+    </div>
+    <div class="compare-side after">
+      <div class="compare-header">✓ With MCPs</div>
+      <div class="compare-body" style="color:#94a3b8;font-size:0.82rem;line-height:1.6;">
+        Agent builds login form → opens browser via Playwright → fills credentials → submits → sees redirect succeeded → queries Supabase to confirm session stored → marks done with evidence.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── PLAYWRIGHT ── -->
+<div class="section">
+  <div class="sec-label">MCP 1 of 4 — Most important</div>
+  <div class="sec-title">Playwright MCP — UI testing & browser control</div>
+
+  <div class="mcp-card">
+    <div class="mcp-header">
+      <div class="mcp-icon">🎭</div>
+      <div class="mcp-meta">
+        <div class="mcp-name">Playwright MCP</div>
+        <div class="mcp-pkg">@playwright/mcp</div>
+        <div class="mcp-desc">Gives agents a real browser. Navigate URLs, click buttons, fill forms, take screenshots, read page content — all while your app runs locally.</div>
+      </div>
+      <div class="mcp-tag tag-ui">UI Testing</div>
+    </div>
+    <div class="mcp-steps">
+      <div class="step-label">Setup — 3 steps</div>
+      <div class="step">
+        <div class="step-n">1</div>
+        <div class="step-body">
+          <h4>Install Playwright browsers (one time)</h4>
+          <div class="term">
+            <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div></div>
+            <button class="copy-btn" data-copy="npx playwright install chromium">Copy</button>
+            <div class="term-body"><span class="t-prompt">$</span> <span class="t-white">npx playwright install chromium</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">2</div>
+        <div class="step-body">
+          <h4>Add to <code>~/.claude.json</code></h4>
+          <div class="json-block" id="pw-json">
+            <button class="copy-btn" data-copy-target="#pw-json">Copy</button>
+<span class="j-comment">// ~/.claude.json</span>
+{
+  <span class="j-key">"mcpServers"</span>: {
+    <span class="j-key">"playwright"</span>: {
+      <span class="j-key">"command"</span>: <span class="j-str">"npx"</span>,
+      <span class="j-key">"args"</span>: [<span class="j-str">"-y"</span>, <span class="j-str">"@playwright/mcp@latest"</span>]
+    }
+  }
+}
+          </div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">3</div>
+        <div class="step-body">
+          <h4>Restart Claude Code — type <code>/mcp</code> to verify</h4>
+          <p>You should see "playwright" listed as connected.</p>
+        </div>
+      </div>
+    </div>
+    <div class="unlocks">
+      <div class="unlocks-label">What agents can now do automatically</div>
+      <div class="unlock-row"><div class="unlock-icon">✅</div><div class="unlock-text"><strong>Test login flows</strong> — navigate to /login, fill credentials, confirm redirect</div></div>
+      <div class="unlock-row"><div class="unlock-icon">✅</div><div class="unlock-text"><strong>Test signup</strong> — fill form, submit, confirm success page, verify email sent</div></div>
+      <div class="unlock-row"><div class="unlock-icon">✅</div><div class="unlock-text"><strong>Check UI states</strong> — loading spinners, error messages, empty states, disabled buttons</div></div>
+      <div class="unlock-row"><div class="unlock-icon">✅</div><div class="unlock-text"><strong>Take screenshots</strong> — attach visual evidence to test reports in .ay/tracking/</div></div>
+      <div class="unlock-row"><div class="unlock-icon">✅</div><div class="unlock-text"><strong>Test navigation</strong> — all routes load, 404 pages work, redirects correct</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── HTTP / CURL ── -->
+<div class="section">
+  <div class="sec-label">MCP 2 of 4</div>
+  <div class="sec-title">HTTP Testing — API verification via Bash</div>
+
+  <div class="mcp-card">
+    <div class="mcp-header">
+      <div class="mcp-icon">🌐</div>
+      <div class="mcp-meta">
+        <div class="mcp-name">HTTP / curl (built-in via Bash)</div>
+        <div class="mcp-pkg">No install needed — agents use Bash + curl</div>
+        <div class="mcp-desc">Agents already have Bash. They use curl to call your API endpoints and verify responses, status codes, and schemas.</div>
+      </div>
+      <div class="mcp-tag tag-api">API Testing</div>
+    </div>
+    <div class="mcp-steps">
+      <div class="step-label">No setup — this is how agents use it</div>
+      <div class="step">
+        <div class="step-n">1</div>
+        <div class="step-body">
+          <h4>Agents test API endpoints automatically</h4>
+          <div class="term">
+            <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div><span class="term-title">Inside a Bash tool call</span></div>
+            <div class="term-body">
+<span class="t-dim"># Test POST /api/users</span><br>
+<span class="t-white">RESPONSE=$(curl -s -w "\n%{http_code}" -X POST http://localhost:3000/api/users \</span><br>
+<span class="t-white">  -H "Content-Type: application/json" \</span><br>
+<span class="t-white">  -d '{"email":"test@example.com","name":"Test User"}')</span><br>
+<br>
+<span class="t-white">CODE=$(echo "$RESPONSE" | tail -1)</span><br>
+<span class="t-white">[[ "$CODE" == "201" ]] && echo "PASS: 201 Created" || echo "FAIL: got $CODE"</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="unlocks">
+      <div class="unlocks-label">What agents verify automatically</div>
+      <div class="unlock-row"><div class="unlock-icon">✅</div><div class="unlock-text"><strong>Status codes</strong> — 200, 201, 400, 401, 404, 409, 500 — verified not assumed</div></div>
+      <div class="unlock-row"><div class="unlock-icon">✅</div><div class="unlock-text"><strong>Response schema</strong> — required fields present, correct types, no unexpected nulls</div></div>
+      <div class="unlock-row"><div class="unlock-icon">✅</div><div class="unlock-text"><strong>Auth headers</strong> — endpoints return 401 without token, 200 with valid token</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── SUPABASE MCP ── -->
+<div class="section">
+  <div class="sec-label">MCP 3 of 4</div>
+  <div class="sec-title">Supabase MCP — direct database access</div>
+
+  <div class="mcp-card">
+    <div class="mcp-header">
+      <div class="mcp-icon">🗄️</div>
+      <div class="mcp-meta">
+        <div class="mcp-name">Supabase MCP</div>
+        <div class="mcp-pkg">@supabase/mcp-server-supabase</div>
+        <div class="mcp-desc">Agents can query your Supabase DB directly to verify writes, check RLS policies, run migrations, and confirm user data.</div>
+      </div>
+      <div class="mcp-tag tag-db">Database</div>
+    </div>
+    <div class="mcp-steps">
+      <div class="step-label">Setup — 2 steps</div>
+      <div class="step">
+        <div class="step-n">1</div>
+        <div class="step-body">
+          <h4>Get your Supabase Personal Access Token</h4>
+          <p>Go to <strong>app.supabase.com → Account → Access Tokens → New Token</strong>. Name it "ay-framework MCP". Copy the token.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">2</div>
+        <div class="step-body">
+          <h4>Add to <code>~/.claude.json</code> inside mcpServers</h4>
+          <div class="json-block">
+<span class="j-key">"supabase"</span>: {
+  <span class="j-key">"command"</span>: <span class="j-str">"npx"</span>,
+  <span class="j-key">"args"</span>: [
+    <span class="j-str">"-y"</span>,
+    <span class="j-str">"@supabase/mcp-server-supabase@latest"</span>,
+    <span class="j-str">"--access-token"</span>,
+    <span class="j-str">"YOUR_PERSONAL_ACCESS_TOKEN_HERE"</span>
+  ]
+}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="unlocks">
+      <div class="unlocks-label">What agents verify automatically</div>
+      <div class="unlock-row"><div class="unlock-icon">✅</div><div class="unlock-text"><strong>Data writes</strong> — after inserting, query DB to confirm row exists with correct values</div></div>
+      <div class="unlock-row"><div class="unlock-icon">✅</div><div class="unlock-text"><strong>RLS policies</strong> — verify user can only see their own rows, not others'</div></div>
+      <div class="unlock-row"><div class="unlock-icon">✅</div><div class="unlock-text"><strong>Auth state</strong> — after signup, confirm user in auth.users with correct metadata</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── EMAIL ── -->
+<div class="section">
+  <div class="sec-label">MCP 4 of 4</div>
+  <div class="sec-title">Email Testing — Mailpit (local SMTP)</div>
+
+  <div class="mcp-card">
+    <div class="mcp-header">
+      <div class="mcp-icon">📧</div>
+      <div class="mcp-meta">
+        <div class="mcp-name">Mailpit — local email testing</div>
+        <div class="mcp-pkg">docker pull axllent/mailpit</div>
+        <div class="mcp-desc">Local SMTP server with an API. Agents send emails through it during development, then call the API to confirm arrival, read body, extract links.</div>
+      </div>
+      <div class="mcp-tag tag-email">Email Testing</div>
+    </div>
+    <div class="mcp-steps">
+      <div class="step-label">Setup — 3 steps</div>
+      <div class="step">
+        <div class="step-n">1</div>
+        <div class="step-body">
+          <h4>Run Mailpit</h4>
+          <div class="term">
+            <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div></div>
+            <div class="term-body">
+<span class="t-prompt">$</span> <span class="t-white">docker run -d -p 1025:1025 -p 8025:8025 axllent/mailpit</span><br>
+<span class="t-dim"># SMTP on :1025, web UI on http://localhost:8025</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">2</div>
+        <div class="step-body">
+          <h4>Point your app at Mailpit in <code>.env.local</code></h4>
+          <div class="term">
+            <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div></div>
+            <div class="term-body">
+<span class="t-white">SMTP_HOST=localhost</span><br>
+<span class="t-white">SMTP_PORT=1025</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-n">3</div>
+        <div class="step-body">
+          <h4>Agents verify email via Mailpit API</h4>
+          <div class="term">
+            <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div></div>
+            <div class="term-body">
+<span class="t-dim"># Check for email after triggering password reset</span><br>
+<span class="t-white">EMAILS=$(curl -s http://localhost:8025/api/v1/messages)</span><br>
+<span class="t-white">echo $EMAILS | jq '.[0].Subject' | grep -q "Reset" \</span><br>
+<span class="t-white">  && echo "PASS: email received" || echo "FAIL"</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="unlocks">
+      <div class="unlocks-label">What agents verify automatically</div>
+      <div class="unlock-row"><div class="unlock-icon">✅</div><div class="unlock-text"><strong>Email delivery</strong> — confirm arrival after triggering action</div></div>
+      <div class="unlock-row"><div class="unlock-icon">✅</div><div class="unlock-text"><strong>Subject + body</strong> — no placeholder text, links are real</div></div>
+      <div class="unlock-row"><div class="unlock-icon">✅</div><div class="unlock-text"><strong>Reset links</strong> — extract, follow, verify page loads</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── FINAL CONFIG ── -->
+<div class="section">
+  <div class="sec-label">Complete config</div>
+  <div class="sec-title">Full <code>~/.claude.json</code> with all MCPs</div>
+
+  <div class="json-block" id="full-config">
+    <button class="copy-btn" data-copy-target="#full-config">Copy all</button>
+{
+  <span class="j-key">"mcpServers"</span>: {
+    <span class="j-key">"playwright"</span>: {
+      <span class="j-key">"command"</span>: <span class="j-str">"npx"</span>,
+      <span class="j-key">"args"</span>: [<span class="j-str">"-y"</span>, <span class="j-str">"@playwright/mcp@latest"</span>]
+    },
+    <span class="j-key">"supabase"</span>: {
+      <span class="j-key">"command"</span>: <span class="j-str">"npx"</span>,
+      <span class="j-key">"args"</span>: [
+        <span class="j-str">"-y"</span>,
+        <span class="j-str">"@supabase/mcp-server-supabase@latest"</span>,
+        <span class="j-str">"--access-token"</span>,
+        <span class="j-str">"YOUR_SUPABASE_PAT_HERE"</span>
+      ]
+    }
+  },
+  <span class="j-key">"permissions"</span>: {
+    <span class="j-key">"allow"</span>: [<span class="j-str">"mcp__playwright__*"</span>, <span class="j-str">"mcp__supabase__*"</span>]
+  }
+}
+  </div>
+
+  <div class="callout success">
+    <strong>After restart:</strong> Type <code>/mcp</code> in Claude Code to see connected servers. Every agent in every project now has these tools.
+  </div>
+  <div class="callout warn">
+    <strong>Security:</strong> Playwright can control any browser on your machine. Supabase PAT gives read/write to your projects — use a dedicated token, not your main account password.
+  </div>
+</div>
+
+</div><!-- /wrap -->
+
+<hr>
+<footer><a href="index.html">← Back to Human Guides</a></footer>
+
+<script src="assets/copy.js"></script>
+</body>
+</html>

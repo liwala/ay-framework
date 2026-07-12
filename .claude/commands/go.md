@@ -17,6 +17,41 @@ allowed-tools:
 
 This is the core command. It runs the complete task lifecycle from picking a task to shipping it.
 
+## Phase 0: BOARD CHECK (First Contact gate)
+
+Before observing or locking anything, decide whether this project has **any tasks
+at all**. This decision is based on the **contents of BOARD.md ONLY** — never on
+whether `.ay/state.json` exists.
+
+> Why not `state.json`? The installer pre-creates `.ay/state.json`, so the
+> `state.json`-based "is this a fresh install?" auto-detection in CLAUDE.md never
+> fires on a real install. `/go` therefore performs its own explicit, BOARD-based
+> emptiness check so First Contact still triggers regardless of `state.json`.
+
+1. Resolve `.ay/` and read BOARD.md:
+   ```bash
+   AY="$(dirname "$(git rev-parse --git-common-dir 2>/dev/null)")/.ay"
+   # Count real task rows: table rows whose first cell is a numeric task id.
+   # Excludes headers, the `|---|` separator, and prose.
+   task_rows=$(grep -E '^\|\s*[0-9]+\s*\|' "$AY/tracking/BOARD.md" | wc -l | tr -d ' ')
+   echo "task_rows=$task_rows"
+   ```
+
+2. **If `task_rows` is 0** (BOARD has no task rows — a fresh or empty project):
+   - Print exactly: `No tasks found — starting First Contact to set up your project.`
+   - **Auto-invoke the First Contact Protocol** (defined in CLAUDE.md). Do NOT stop,
+     and do NOT wait for the user to ask — the transition is automatic.
+   - Do this **even if `.ay/state.json` already exists.** Presence of `state.json`
+     must not suppress First Contact; only a non-empty BOARD does.
+   - When First Contact finishes and tasks have been written to BOARD.md, re-read
+     BOARD.md and continue to Phase 1 (OBSERVE) normally in the same `/go` run.
+   - If First Contact ends without producing any tasks (user aborted), stop with a
+     short note — there is nothing to build yet.
+
+3. **If `task_rows` > 0**, proceed to Phase 1 (OBSERVE) as normal. A BOARD that has
+   tasks but none currently READY is a *different* case, handled in Phase 1 — do not
+   trigger First Contact for it.
+
 ## Phase 1: OBSERVE
 
 1. Check for paused sessions in `.ay/sessions/pause-*.md`. If one exists, ask: "Found paused session from {timestamp}. Resume it or start fresh?"
@@ -27,7 +62,10 @@ This is the core command. It runs the complete task lifecycle from picking a tas
    - No unresolved blockers
    - Dependencies already DONE
    - If multiple equal candidates, pick the one with the most downstream dependents
-5. Present the selected task to the human. If no READY tasks exist, say so and stop.
+5. Present the selected task to the human. If the BOARD has tasks but none are
+   currently READY (all are BLOCKED/IN PROGRESS/DONE), say so and stop — this is
+   distinct from the empty-BOARD case, which Phase 0 already handled by triggering
+   First Contact.
 
 ## Phase 2: LOCK
 
@@ -49,7 +87,8 @@ This is the core command. It runs the complete task lifecycle from picking a tas
 5. Read `.ay/tracking/DECISIONS.md` for architectural constraints.
 6. Check what already exists in the codebase (files, patterns, conventions).
 7. If the task references external APIs or libraries, fetch real documentation via MCP or web search. Never guess API shapes.
-8. Create the plan folder `.ay/plans/task-{N}/` with these files:
+8. If you are unclear about how any part of the ay-framework works (MCPs, autonomous mode, agent setup, the janitor), open the relevant guide in `Human/` before asking the human or guessing. `Human/index.html` is the entry point — no server needed.
+9. Create the plan folder `.ay/plans/task-{N}/` with these files:
 
    - **README.md** -- Plan overview: goal, approach, key decisions, risks.
    - **context.md** -- Relevant codebase context: existing patterns, conventions, related files.
@@ -124,6 +163,8 @@ Each step in the sequence has a checkpoint type:
 
 - After every 3-5 files changed, run the build/typecheck/lint cycle.
 - If a build fails, fix it before proceeding. Do not accumulate broken state.
+  Retries are capped — see **Fix-Loop Cap** below (max 3 attempts per checkpoint,
+  then escalate).
 - Log any deviations from the plan in `.ay/plans/task-{N}/diff-from-plan.md`.
 
 ### Build Rules
@@ -131,6 +172,74 @@ Each step in the sequence has a checkpoint type:
 - Follow the sequence order exactly. Do not skip ahead.
 - If a step is blocked by something unexpected, stop and ask the human.
 - If you discover the plan is wrong, update `diff-from-plan.md` and ask the human before deviating.
+
+### Fix-Loop Cap (max 3 attempts per checkpoint)
+
+When a checkpoint fails and you retry the fix, you MUST cap retries at **3
+consecutive failed attempts for the same checkpoint**. Never loop indefinitely —
+a runaway fix loop burns tokens and makes no progress. Attempt counts persist
+across tool calls in `.ay/tracking/fix-loop-state.json` so the cap survives even
+if context is summarized mid-build.
+
+**State file** — `.ay/tracking/fix-loop-state.json`:
+
+```json
+{
+  "task": 66,
+  "checkpoint": "step-4-typecheck",
+  "attempts": 2,
+  "errors": [
+    "tsc: Cannot find name 'Foo' (src/a.ts:12)",
+    "tsc: Property 'bar' does not exist (src/a.ts:20)"
+  ],
+  "updated": "2026-07-12T14:00:00Z"
+}
+```
+
+Use a stable `checkpoint` key per sequence step (e.g. `step-{N}-{type}`). Resolve
+the file with the standard resolver:
+```bash
+AY="$(dirname "$(git rev-parse --git-common-dir 2>/dev/null)")/.ay"
+STATE="$AY/tracking/fix-loop-state.json"
+```
+
+**On each checkpoint result:**
+
+1. **Checkpoint PASSES** → reset the counter for that checkpoint to `0` (clear its
+   entry, or write `attempts: 0` with an empty `errors` array). A fresh checkpoint
+   always starts from a clean slate.
+2. **Checkpoint FAILS** →
+   - Increment `attempts` for that checkpoint and append a **one-line summary** of
+     the failure (the key error, not the full log) to `errors`. Update `updated`.
+   - If `attempts < 3`: attempt one more fix, then re-run the checkpoint.
+   - If `attempts == 3`: **STOP. Do not attempt a 4th fix.** Escalate (below).
+
+**Escalation after 3 failed attempts:**
+
+1. Print an escalation message that **names the failing checkpoint and lists the 3
+   error summaries** from `errors`, e.g.:
+   ```
+   ESCALATION — task {N}, checkpoint {checkpoint} failed 3 times, stopping.
+   Attempt 1: {errors[0]}
+   Attempt 2: {errors[1]}
+   Attempt 3: {errors[2]}
+   Needs a human decision — I will not attempt a 4th fix.
+   ```
+2. **Automatically write a BLOCKER entry** to `.ay/tracking/BLOCKERS.md`. Append a
+   new row to the table (next free `B-NN` id):
+   ```
+   | B-NN | Fix-loop cap hit on task {N}, checkpoint {checkpoint}: 3 consecutive failed fixes. Last errors: {errors joined}. | {N} | {agent} | OPEN | {YYYY-MM-DD} |
+   ```
+3. **Ping the human and pause the session** rather than looping — save state with
+   the equivalent of `/pause` (snapshot to `.ay/sessions/pause-{timestamp}.md`) and
+   surface a notification (PushNotification if available). Wait for human direction;
+   do not resume the same checkpoint automatically.
+4. Leave `fix-loop-state.json` intact so the human can see the attempt history. It
+   is reset when the human resolves the blocker and the checkpoint next passes.
+
+The cap is **per checkpoint**: passing checkpoint A resets A's counter; a later
+failure at checkpoint B starts B at attempt 1. Only *consecutive* failures at the
+*same* checkpoint count toward the 3-strike limit.
 
 ## Phase 7: SELF-REVIEW
 
@@ -201,10 +310,9 @@ If no server: wait for human to paste the "Copy Prompt" output
 
 ### 6e. Process feedback
 
-- All PASS or human wrote "approved": proceed to Phase 9 (TEST)
-- **"fix X"** -- Make the fix, re-run /self-test {N}, re-run /review-pack {N} (round 2)
-- **"redo"** -- Discard changes, return to PLAN phase
-- Any FAIL after 3 rounds: stop and ask human how to proceed
+- All PASS or human wrote "approved": proceed to TEST phase
+- Any FAIL: fix the failures, re-run /self-test {N}, re-run /review-pack {N} (round 2)
+- Max 3 rounds, then stop and ask human how to proceed
 
 ## Phase 9: TEST
 
@@ -215,8 +323,34 @@ If no server: wait for human to paste the "Copy Prompt" output
 
 ## Phase 10: LEARN
 
+> This is the "Phase 11" HANDOFF gate referenced on the board — the HANDOFF
+> entry is written here, in LEARN, not in FINALIZE below.
+
 1. Update `.ay/plans/task-{N}/diff-from-plan.md` with final deviations.
-2. Extract gotchas and write them to `.ay/tracking/HANDOFFS.md` under the relevant section.
+2. Extract gotchas into a HANDOFF entry using the canonical schema (required
+   fields: `To`, `From`, `Task`, `Date`, `Summary`; optional `Detail`):
+
+   ```
+   ---
+   To: {target-agent or "all"}
+   From: {agent-name}
+   Task: {N}
+   Date: {YYYY-MM-DD HH:MM}
+   Summary: {one-line summary}
+   Detail: {gotchas, API discoveries, what downstream agents must know}
+   ---
+   ```
+
+   Validate the entry through the gate **before** writing it to
+   `.ay/tracking/HANDOFFS.md`:
+
+   ```bash
+   printf '%s' "$ENTRY" | bin/ayf-validate-handoff.sh -
+   ```
+
+   If the validator exits non-zero, it lists the missing/invalid fields. Fix
+   the entry and re-validate. Only append to `HANDOFFS.md` once it exits 0 — do
+   not write an entry that fails validation.
 3. If any learnings apply broadly, add them to `.ay/learnings.jsonl`.
 
 ## Phase 11: FINALIZE

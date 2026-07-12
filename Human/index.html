@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ay-framework — Human Guide</title>
+<link rel="stylesheet" href="assets/base.css">
+</head>
+<body>
+
+<div class="topbar">
+  <span class="current">Human Guides</span>
+  <span class="spacer"></span>
+  <button class="theme-btn" onclick="toggleTheme()" title="Switch to light mode">☀</button>
+</div>
+
+<div class="hero index">
+  <div class="glow"></div>
+  <h1>ay-framework</h1>
+  <p>Everything you need to know as the human. Open any HTML file directly — no server, no setup, works offline.</p>
+  <div class="status-bar">
+    <div class="sb-item"><div class="sb-dot" style="background:#4ade80"></div>Framework installed</div>
+    <div class="sb-item"><div class="sb-dot" style="background:#fbbf24"></div>MCPs: optional but powerful</div>
+    <div class="sb-item"><div class="sb-dot" style="background:#60a5fa"></div>Agents: autonomous once briefed</div>
+  </div>
+</div>
+
+<div class="wrap wide">
+
+<!-- ── QUICK START ── -->
+<div class="section">
+  <div class="sec-label">New here?</div>
+  <div class="sec-title">Start here — 5 steps to your first agent swarm</div>
+  <div class="sec-sub">From empty folder to working app with parallel agents. ~15 minutes of setup, then agents do the rest.</div>
+
+  <div class="quick-steps">
+    <div class="qs">
+      <div class="qs-num n1">1</div>
+      <div class="qs-body">
+        <h3>Install the framework</h3>
+        <p>Run in your project folder (new or existing).</p>
+        <div class="term">
+          <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div></div>
+          <div class="term-body"><span class="t-prompt">$</span> <span class="t-white">npx ay-framework</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="qs">
+      <div class="qs-num n2">2</div>
+      <div class="qs-body">
+        <h3>Set up MCPs so agents can test autonomously</h3>
+        <p>Without MCPs, agents only write code. With MCPs they test login flows, call APIs, verify database state, send emails. One-time setup. <a href="setup-mcps.html">→ MCP Setup Guide</a></p>
+      </div>
+    </div>
+    <div class="qs">
+      <div class="qs-num n3">3</div>
+      <div class="qs-body">
+        <h3>Tell Claude what you want to build</h3>
+        <p>Open Claude Code in your project. Say what you want — one sentence. The operator handles breakdown, agent spawning, and coordination. <a href="../orchestration-demo.html">→ See how it works</a></p>
+      </div>
+    </div>
+    <div class="qs">
+      <div class="qs-num n4">4</div>
+      <div class="qs-body">
+        <h3>Answer plan-phase questions once</h3>
+        <p>Framework, database, auth, real-time, deploy target. All decisions go into DECISIONS.md — no agent ever asks you the same thing twice. <a href="../lifecycle-demo.html">→ See the plan flow</a></p>
+      </div>
+    </div>
+    <div class="qs">
+      <div class="qs-num n5">5</div>
+      <div class="qs-body">
+        <h3>Step away — agents work autonomously</h3>
+        <p>Agents build, test with MCPs, self-verify, write reports. Come back to ready-to-review PRs. <a href="autonomous-mode.html">→ Understand autonomous mode</a></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── WHY YOU STILL MATTER ── -->
+<div class="section philosophy">
+  <div class="sec-label">The honest question</div>
+  <div class="philo-headline">If agents can build anything on their own — why do you need to be here?</div>
+  <div class="philo-sub">Agents know <em>how</em>. Only you know <em>what</em> and <em>whether</em>.</div>
+
+  <div class="philo-grid">
+
+    <div class="philo-card">
+      <div class="philo-icon">🎯</div>
+      <div class="philo-card-title">You decide what gets built</div>
+      <div class="philo-card-body">Agents execute tasks with precision. But which tasks matter — which features move the needle, which problems are worth solving — is a judgment call that requires knowing your users, your market, your instincts. Agents have no skin in the game.</div>
+    </div>
+
+    <div class="philo-card">
+      <div class="philo-icon">✦</div>
+      <div class="philo-card-title">You are the taste</div>
+      <div class="philo-card-body">An agent can generate a thousand UIs. It cannot tell you which one <em>feels right</em>. Aesthetic judgment, brand voice, the instinct that something is off — these are yours. They are not transferable to a model.</div>
+    </div>
+
+    <div class="philo-card">
+      <div class="philo-icon">⚖️</div>
+      <div class="philo-card-title">You carry the accountability</div>
+      <div class="philo-card-body">When a feature ships broken, when a customer is hurt, when something goes wrong — you answer for it. Agents don't. That accountability is the engine behind good judgment. It's also why you can't fully outsource decisions.</div>
+    </div>
+
+    <div class="philo-card">
+      <div class="philo-icon">🔮</div>
+      <div class="philo-card-title">You see the future they can't</div>
+      <div class="philo-card-body">Agents are brilliant at the present task. You are the one who knows where this needs to go in six months — what constraints are coming, which technical debt will bite, what the user actually wants versus what they asked for. Vision is yours.</div>
+    </div>
+
+  </div>
+
+  <div class="philo-callout">
+    The goal of ay-framework is not to replace you. It is to make you 10× more effective by handling every part of the work that doesn't require being you.
+  </div>
+</div>
+
+<!-- ── ALL GUIDES ── -->
+<div class="section">
+  <div class="sec-label">All Guides</div>
+  <div class="sec-title">Everything in one place</div>
+  <div class="sec-sub">Open any file directly — all work offline.</div>
+
+  <div class="guide-grid">
+
+    <a class="guide-card green" href="onboarding.html">
+      <div class="card-badge badge-start">Read this first</div>
+      <div class="card-icon">🚀</div>
+      <div class="card-title">Onboarding</div>
+      <div class="card-desc">Your role, what was installed, how to pick a session manager, and a step-by-step checklist to go from zero to first agent swarm.</div>
+      <div class="card-tags"><span class="tag">New users</span><span class="tag">Setup</span><span class="tag">Your role</span></div>
+    </a>
+
+    <a class="guide-card purple" href="setup-mcps.html">
+      <div class="card-badge badge-req">Required for auto-testing</div>
+      <div class="card-icon">🔌</div>
+      <div class="card-title">MCP Setup</div>
+      <div class="card-desc">Give agents the ability to test UIs, call APIs, verify DB state, and send emails. One-time setup that unlocks full autonomous operation.</div>
+      <div class="card-tags"><span class="tag">Playwright</span><span class="tag">HTTP</span><span class="tag">Supabase</span><span class="tag">Email</span></div>
+    </a>
+
+    <a class="guide-card green" href="autonomous-mode.html">
+      <div class="card-badge badge-adv">Step away safely</div>
+      <div class="card-icon">🤖</div>
+      <div class="card-title">Autonomous Mode</div>
+      <div class="card-desc">What happens when you walk away. How agents test their own work, what they write when stuck, and how you review on return.</div>
+      <div class="card-tags"><span class="tag">Self-testing</span><span class="tag">Reports</span><span class="tag">Blockers</span></div>
+    </a>
+
+    <a class="guide-card blue" href="setup-supabase.html">
+      <div class="card-badge badge-start">Common first project</div>
+      <div class="card-icon">🗄️</div>
+      <div class="card-title">Supabase Setup</div>
+      <div class="card-desc">Connect your Supabase project in under 5 minutes. Credentials, type generation, and how agents verify their own DB writes.</div>
+      <div class="card-tags"><span class="tag">Database</span><span class="tag">Auth</span><span class="tag">Storage</span></div>
+    </a>
+
+    <a class="guide-card amber" href="../lifecycle-demo.html">
+      <div class="card-badge badge-adv">How it all fits</div>
+      <div class="card-icon">🔄</div>
+      <div class="card-title">Agent Lifecycle</div>
+      <div class="card-desc">Operator dispatching tasks to agents in their own terminals. Error handling, verifier agents, drift detection — all visual.</div>
+      <div class="card-tags"><span class="tag">Operator</span><span class="tag">cmux</span><span class="tag">Errors</span></div>
+    </a>
+
+    <a class="guide-card red" href="janitor-agent.html">
+      <div class="card-badge badge-adv">Keeps .ay/ clean</div>
+      <div class="card-icon">🧹</div>
+      <div class="card-title">Janitor Agent</div>
+      <div class="card-desc">Agents lie about being done. Janitor checks actual commits, corrects BOARD.md, flags false-done tasks.</div>
+      <div class="card-tags"><span class="tag">BOARD.md</span><span class="tag">Drift</span><span class="tag">Verification</span></div>
+    </a>
+
+    <a class="guide-card cyan" href="../orchestration-demo.html">
+      <div class="card-badge badge-adv">Big picture</div>
+      <div class="card-icon">🏗️</div>
+      <div class="card-title">Building a Large App</div>
+      <div class="card-desc">Figma-like app from empty repo using 5 parallel agents. Shows the full orchestration and 3× speedup vs sequential.</div>
+      <div class="card-tags"><span class="tag">Example</span><span class="tag">Parallel</span><span class="tag">Worktrees</span></div>
+    </a>
+
+    <!-- ── Add new guide cards below this line ── -->
+    <!-- Copy one of the blocks above, change class colour, href, icon, title, desc, tags -->
+
+  </div>
+</div>
+
+<!-- ── WHAT AGENTS CAN DO WITH MCPS ── -->
+<div class="section">
+  <div class="sec-label">With MCPs installed</div>
+  <div class="sec-title">What agents verify without asking you</div>
+  <div class="sec-sub">Each MCP unlocks a category of autonomous testing. Agents use these to confirm their own work actually works before reporting done.</div>
+
+  <div class="capability-grid">
+    <div class="cap pw">
+      <div class="cap-mcp">Playwright MCP</div>
+      <div class="cap-title">UI Testing</div>
+      <div class="cap-desc">Agent navigates to /login, fills email+password, submits, verifies redirect to /dashboard. Confirms button states, error messages, responsive layout.</div>
+    </div>
+    <div class="cap pw">
+      <div class="cap-mcp">Playwright MCP</div>
+      <div class="cap-title">Form Flows</div>
+      <div class="cap-desc">Agent fills signup form with real data, submits, checks confirmation, clicks verify link, confirms account active.</div>
+    </div>
+    <div class="cap http">
+      <div class="cap-mcp">HTTP / Bash</div>
+      <div class="cap-title">API Endpoints</div>
+      <div class="cap-desc">Agent calls <code>POST /api/users</code>, verifies 201 response, checks schema, confirms idempotency on second call returns 409.</div>
+    </div>
+    <div class="cap sb">
+      <div class="cap-mcp">Supabase MCP</div>
+      <div class="cap-title">Database State</div>
+      <div class="cap-desc">After writing a user, agent queries the DB to confirm the row exists with correct values — not just "the insert ran."</div>
+    </div>
+    <div class="cap email">
+      <div class="cap-mcp">Mailpit (local)</div>
+      <div class="cap-title">Email Delivery</div>
+      <div class="cap-desc">Agent triggers password reset, reads inbox via API to confirm email arrived, subject is correct, link in body is valid.</div>
+    </div>
+    <div class="cap sb">
+      <div class="cap-mcp">Supabase MCP</div>
+      <div class="cap-title">Auth Verification</div>
+      <div class="cap-desc">Agent checks auth.users after signup to verify user was created, email confirmed, metadata fields set correctly.</div>
+    </div>
+  </div>
+</div>
+
+</div><!-- /wrap -->
+
+<hr>
+<footer>ay-framework · <a href="..">← Back to project root</a> · <a href="_template.html">New guide template</a></footer>
+
+<script src="assets/copy.js"></script>
+</body>
+</html>

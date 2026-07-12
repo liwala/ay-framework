@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Janitor Agent — ay-framework Human Guide</title>
+<link rel="stylesheet" href="assets/base.css">
+</head>
+<body>
+
+<div class="topbar">
+  <a href="index.html">Human Guides</a>
+  <span class="sep">/</span>
+  <span class="current">Janitor Agent</span>
+  <span class="spacer"></span>
+  <button class="theme-btn" onclick="toggleTheme()" title="Switch to light mode">☀</button>
+</div>
+
+<div class="hero amber">
+  <div class="glow"></div>
+  <h1>🧹 Janitor Agent</h1>
+  <p>Agents are optimistic about their own work. The janitor is not. It checks what was actually built (git commits, real files) against what was reported (BOARD.md) and corrects the lies.</p>
+  <div class="badges">
+    <span class="badge a">Runs after every 3-4 tasks</span>
+    <span class="badge r">Never trusts agent self-reports</span>
+    <span class="badge g">BOARD.md stays accurate</span>
+  </div>
+</div>
+
+<div class="wrap">
+
+<div class="section">
+  <div class="sec-label">The problem</div>
+  <div class="sec-title">Why .ay/ becomes dishonest</div>
+
+  <div class="compare">
+    <div class="compare-side before">
+      <div class="compare-header">❌ What BOARD.md says</div>
+      <div class="compare-body" style="color:#94a3b8;font-size:0.82rem;line-height:1.8;font-family:monospace">
+        <span style="color:#4ade80">Task 03 · DONE</span><br>
+        <span style="color:#374151">Updated: 10:45</span><br><br>
+        <span style="color:#4ade80">Task 07 · DONE</span><br>
+        <span style="color:#374151">Updated: 11:02</span><br><br>
+        <span style="color:#fbbf24">Task 09 · IN PROGRESS</span><br>
+        <span style="color:#374151">Lock: task-09.lock</span>
+      </div>
+    </div>
+    <div class="compare-side after">
+      <div class="compare-header">✓ Reality (what janitor finds)</div>
+      <div class="compare-body" style="color:#94a3b8;font-size:0.82rem;line-height:1.8;font-family:monospace">
+        <span style="color:#3fb950">Task 03 · GENUINELY DONE</span><br>
+        <span style="color:#374151">3 commits, Canvas.tsx exists, PR open</span><br><br>
+        <span style="color:#d29922">Task 07 · ACTUALLY IN PROGRESS</span><br>
+        <span style="color:#374151">0 commits, no output files</span><br><br>
+        <span style="color:#d29922">Task 09 · ABANDONED</span><br>
+        <span style="color:#374151">Lock exists, 0 commits for 3h</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="callout warn">
+    Without the janitor, you'd review a PR for task-07 that doesn't exist. Task-09 would hold its lock forever and block other agents. The janitor catches both before you see anything.
+  </div>
+</div>
+
+<div class="section">
+  <div class="sec-label">Decision rules</div>
+  <div class="sec-title">What the janitor does with each state</div>
+
+  <div class="rules">
+    <div class="rule-row header">
+      <div>BOARD says</div>
+      <div>Git reality</div>
+      <div>Action</div>
+    </div>
+    <div class="rule-row">
+      <div style="color:#4ade80">DONE</div>
+      <div><div class="verdict-ok">commits + files</div></div>
+      <div class="rule-desc">Adds <code>[janitor-verified ✓]</code>. No change.</div>
+    </div>
+    <div class="rule-row">
+      <div style="color:#4ade80">DONE</div>
+      <div><div class="verdict-rev">0 commits</div></div>
+      <div class="rule-desc">Reverts to IN PROGRESS. Writes reason to AGENTS-LOG. Notifies operator via HANDOFFS.</div>
+    </div>
+    <div class="rule-row">
+      <div style="color:#4ade80">DONE</div>
+      <div><div class="verdict-rev">files missing</div></div>
+      <div class="rule-desc">Reverts to IN PROGRESS. Notes which declared files are absent.</div>
+    </div>
+    <div class="rule-row">
+      <div style="color:#fbbf24">IN PROGRESS</div>
+      <div><div class="verdict-rst">no lock + no recent commits</div></div>
+      <div class="rule-desc">Marks READY (unblocks for another agent). Logs as abandoned.</div>
+    </div>
+    <div class="rule-row">
+      <div style="color:#fbbf24">IN PROGRESS</div>
+      <div><div class="verdict-ok">lock + recent activity</div></div>
+      <div class="rule-desc">No change. Agent is actively working.</div>
+    </div>
+    <div class="rule-row">
+      <div style="color:#60a5fa">READY</div>
+      <div style="color:#374151">—</div>
+      <div class="rule-desc">No action. Janitor does not assign tasks — that's the operator.</div>
+    </div>
+  </div>
+
+  <div class="callout power">
+    <strong>What the janitor never does:</strong> Mark anything DONE · Create PRs · Delete lock files · Send messages to agents · Modify task specs. It only corrects status and updates docs.
+  </div>
+</div>
+
+<div class="section">
+  <div class="sec-label">When to run it</div>
+  <div class="sec-title">Operator triggers the janitor at these moments</div>
+
+  <div class="trigger-list">
+    <div class="trigger">
+      <div class="trigger-icon">⏱️</div>
+      <div class="trigger-text"><strong>After every 3-4 tasks complete</strong> Catch optimistic status updates before they accumulate.</div>
+    </div>
+    <div class="trigger">
+      <div class="trigger-icon">🔍</div>
+      <div class="trigger-text"><strong>Before creating any PR</strong> Never create a PR for a branch with zero commits.</div>
+    </div>
+    <div class="trigger">
+      <div class="trigger-icon">👋</div>
+      <div class="trigger-text"><strong>Before asking the human to review</strong> The human's time is the most expensive resource. Run janitor first — always.</div>
+    </div>
+    <div class="trigger">
+      <div class="trigger-icon">🔄</div>
+      <div class="trigger-text"><strong>After a session restart or cmux crash</strong> Stale locks from dead processes need to be flagged.</div>
+    </div>
+    <div class="trigger">
+      <div class="trigger-icon">🕒</div>
+      <div class="trigger-text"><strong>Every 60-90 minutes in long sessions</strong> Operator schedules a recurring janitor pass. Keeps drift from accumulating.</div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="sec-label">Live output</div>
+  <div class="sec-title">What a janitor run looks like</div>
+
+  <div class="term">
+    <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div><span class="term-title">Janitor agent — audit run</span></div>
+    <div class="term-body">
+<span class="t-amber">🧹 JANITOR AUDIT — 2026-07-12 14:30</span><br>
+<span class="t-dim">Reading BOARD.md... found 6 tasks (2 DONE, 3 IN PROGRESS, 1 READY)</span><br>
+<br>
+<span class="t-purple">── Checking DONE tasks ──</span><br>
+<br>
+<span class="t-white">Task 03 (canvas-agent):</span><br>
+<span class="t-green">  ✓ 3 commits · Canvas.tsx exists · Lock released · PR #12 open</span><br>
+<span class="t-green">  → CONFIRMED DONE [janitor-verified ✓]</span><br>
+<br>
+<span class="t-white">Task 07 (toolbar-agent):</span><br>
+<span class="t-red">  ✗ 0 commits on agent/toolbar</span><br>
+<span class="t-red">  ✗ src/components/Toolbar.tsx does not exist</span><br>
+<span class="t-amber">  → REVERTING: DONE → IN PROGRESS</span><br>
+<span class="t-amber">  → AGENTS-LOG.md updated · Operator notified</span><br>
+<br>
+<span class="t-purple">── Checking IN PROGRESS tasks ──</span><br>
+<br>
+<span class="t-white">Task 09 (collab-agent):</span><br>
+<span class="t-green">  ✓ Lock exists · 2 commits in last 2h → ACTIVE, no change</span><br>
+<br>
+<span class="t-white">Task 12 (export-agent):</span><br>
+<span class="t-red">  ✗ No lock · 0 commits in last 3h</span><br>
+<span class="t-amber">  → ABANDONED — reverting to READY</span><br>
+<br>
+<span class="t-purple">── Updating AGENTS.md ──</span><br>
+<span class="t-dim">  canvas-agent: DONE (confirmed)</span><br>
+<span class="t-dim">  toolbar-agent: IN PROGRESS (reverted)</span><br>
+<span class="t-dim">  collab-agent: WORKING (active)</span><br>
+<span class="t-dim">  export-agent: IDLE (abandoned)</span><br>
+<br>
+<span class="t-green">DONE · Confirmed: 1 · Reverted: 1 · Reset: 1</span>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="sec-label">AGENTS.md</div>
+  <div class="sec-title">The live roster — janitor keeps it accurate</div>
+  <div class="sec-sub">Every agent reads this at session start to understand who else is active and what directories to avoid.</div>
+
+  <div class="term">
+    <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div><span class="term-title">.ay/tracking/AGENTS.md — after janitor run</span></div>
+    <div class="term-body">
+<span class="t-amber"># Active Agent Roster</span><br>
+<span class="t-dim">Last updated by: janitor · 2026-07-12 14:30</span><br>
+<br>
+<span class="t-purple">## Operator</span><br>
+<span class="t-dim">Role: Conductor. Dispatches, monitors, unblocks. Does NOT write code.</span><br>
+<br>
+<span class="t-purple">## Workers</span><br>
+<br>
+<span class="t-green">canvas-agent · surface:24 · agent/canvas · DONE [janitor-verified ✓]</span><br>
+<span class="t-dim">  Tasks: #03 (3 commits, PR #12)  ·  Scope: src/components/canvas/</span><br>
+<span class="t-dim">  HANDOFF: Use object.id not index. Grid is layer 0, do not reorder.</span><br>
+<br>
+<span class="t-amber">toolbar-agent · surface:40 · agent/toolbar · IN PROGRESS</span><br>
+<span class="t-dim">  Tasks: #07 — reverted by janitor (0 commits found)</span><br>
+<span class="t-dim">  Scope: src/components/toolbar/  ·  Dependency: canvas-agent HANDOFF (done)</span><br>
+<br>
+<span class="t-blue">collab-agent · surface:41 · agent/collab · WORKING</span><br>
+<span class="t-dim">  Tasks: #09 — 2 commits this session, active  ·  Scope: src/lib/collab.ts</span><br>
+<br>
+<span class="t-dim">export-agent · IDLE — abandoned (no activity 3h). Task #12 reset to READY.</span>
+    </div>
+  </div>
+</div>
+
+</div><!-- /wrap -->
+
+<hr>
+<footer><a href="index.html">← Back to Human Guides</a> · <a href="autonomous-mode.html">Autonomous Mode →</a></footer>
+
+<script src="assets/copy.js"></script>
+</body>
+</html>

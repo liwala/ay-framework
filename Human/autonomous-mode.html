@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Autonomous Mode — ay-framework Human Guide</title>
+<link rel="stylesheet" href="assets/base.css">
+</head>
+<body>
+
+<div class="topbar">
+  <a href="index.html">Human Guides</a>
+  <span class="sep">/</span>
+  <span class="current">Autonomous Mode</span>
+  <span class="spacer"></span>
+  <button class="theme-btn" onclick="toggleTheme()" title="Switch to light mode">☀</button>
+</div>
+
+<div class="hero green">
+  <div class="glow"></div>
+  <h1>🤖 Autonomous Mode</h1>
+  <p>What actually happens when you step away. Agents build, test with MCPs, the janitor keeps .ay/ honest, and you come back to results — not questions.</p>
+  <div class="badges">
+    <span class="badge g">Agents self-test with MCPs</span>
+    <span class="badge b">Janitor keeps .ay/ accurate</span>
+    <span class="badge v">You review once, approve once</span>
+  </div>
+</div>
+
+<div class="wrap">
+
+<div class="section">
+  <div class="sec-label">The full picture</div>
+  <div class="sec-title">What happens while you're away — minute by minute</div>
+  <div class="sec-sub">You brief the operator, step away. Here's what the system does on its own.</div>
+
+  <div class="timeline">
+
+    <div class="tl-item">
+      <div class="tl-time">T+0:00</div>
+      <div class="tl-card">
+        <div class="tl-who user">You</div>
+        <div class="tl-text">Tell the operator what to build. Answer plan-phase questions (framework, DB, auth). Say "go, I'll be back in 2 hours."</div>
+        <div class="tl-tag tag-working">your only input until review</div>
+      </div>
+    </div>
+
+    <div class="tl-item">
+      <div class="tl-time">T+0:02</div>
+      <div class="tl-card">
+        <div class="tl-who op">Operator</div>
+        <div class="tl-text"><strong>Spawns 4 agents</strong> — each in its own git worktree + cmux terminal. Each gets a task spec with all decisions pre-loaded. No agent needs to ask you anything.</div>
+        <div class="tl-tag tag-working">4 Claude processes running</div>
+      </div>
+    </div>
+
+    <div class="tl-item">
+      <div class="tl-time">T+0:05</div>
+      <div class="tl-card">
+        <div class="tl-who agent">All Agents</div>
+        <div class="tl-text">Run self-inventory: check tools, context budget, constraints. Claim lock files. Start building in their scoped directories. Spawn their own subagents for parallel subtasks.</div>
+        <div class="tl-tag tag-working">parallel builds underway</div>
+      </div>
+    </div>
+
+    <div class="tl-item">
+      <div class="tl-time">T+0:30</div>
+      <div class="tl-card">
+        <div class="tl-who op">Operator (fleet-scan tick)</div>
+        <div class="tl-text">Scans all terminals. collab-agent BLOCKED — needs WebSocket decision. Checks DECISIONS.md → y-websocket was decided in plan phase → sends answer to collab-agent. <strong>No need to wake you.</strong></div>
+      </div>
+    </div>
+
+    <div class="tl-item">
+      <div class="tl-time">T+1:10</div>
+      <div class="tl-card">
+        <div class="tl-who err">Drift Detected</div>
+        <div class="tl-text">canvas-agent reports done. Operator runs drift check: <code>git log main..HEAD --oneline</code> → empty. Zero commits. Agent described work but didn't build it.<br><br>Operator spawns verifier → confirms nothing exists → re-dispatches with explicit: "only code counts."</div>
+        <div class="tl-tag tag-blocked">caught automatically</div>
+      </div>
+    </div>
+
+    <div class="tl-item">
+      <div class="tl-time">T+1:45</div>
+      <div class="tl-card">
+        <div class="tl-who jan">Janitor Agent</div>
+        <div class="tl-text">Operator spawns janitor after 3 tasks complete. Checks each: export-agent has commits + merged PR → real done ✓. canvas-agent had zero commits when marked done → <strong>reverts to IN PROGRESS on BOARD.md</strong>.</div>
+        <div class="tl-tag tag-clean">BOARD.md corrected</div>
+      </div>
+    </div>
+
+    <div class="tl-item">
+      <div class="tl-time">T+2:00</div>
+      <div class="tl-card">
+        <div class="tl-who agent">canvas-agent (second attempt)</div>
+        <div class="tl-text">Real build this time. Opens Playwright MCP → navigates to localhost:3000/editor → verifies canvas renders, pan works, zoom works. All checks pass. Commits with test evidence.</div>
+        <div class="tl-tag tag-done">commits + test evidence</div>
+      </div>
+    </div>
+
+    <div class="tl-item">
+      <div class="tl-time">T+2:15</div>
+      <div class="tl-card">
+        <div class="tl-who op">Operator</div>
+        <div class="tl-text">All tasks done. Final janitor pass → BOARD.md accurate. Creates PRs. Writes session summary to <code>.ay/tracking/REPORT.md</code>.</div>
+      </div>
+    </div>
+
+    <div class="tl-item">
+      <div class="tl-time">T+2:20</div>
+      <div class="tl-card">
+        <div class="tl-who user">You return</div>
+        <div class="tl-text">Read <code>cat .ay/tracking/REPORT.md</code>. 4 PRs ready. Open each, check test evidence. Merge what looks good.</div>
+        <div class="tl-tag tag-done">your review: ~15 minutes</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- WHAT AGENTS WRITE -->
+<div class="section">
+  <div class="sec-label">What you come back to</div>
+  <div class="sec-title">Test reports with real evidence</div>
+  <div class="sec-sub">Not "I think it works" — actual output from actual tests run by the agent.</div>
+
+  <div class="report-card">
+    <div class="report-header">
+      <div class="report-title">Task 03 — Canvas + pan/zoom — DONE</div>
+      <div class="report-tag" style="background:#052e16;color:#4ade80;border:1px solid #166534">3/3 tests passed</div>
+    </div>
+    <div class="report-body">
+      <div style="margin-bottom:10px;font-size:0.8rem;color:#374151">canvas-agent · agent/canvas · 3 commits</div>
+      <div class="pass">✓ Canvas renders at /editor</div>
+      <div class="pass">✓ Pan (spacebar+drag): viewport offset changed from 0,0 to 150,80</div>
+      <div class="pass">✓ Zoom (ctrl+wheel): scale changed from 1.0 to 1.4 after 3 scroll ticks</div>
+      <div style="margin-top:12px;padding-top:12px;border-top:1px solid #161b22;color:#64748b;font-size:0.8rem;">
+        HANDOFF to toolbar-agent: Use fabric <code>object.id</code> not index. Grid is layer 0 — do not reorder.
+      </div>
+    </div>
+  </div>
+
+  <div class="report-card">
+    <div class="report-header">
+      <div class="report-title">Task 02 — Auth — BLOCKED</div>
+      <div class="report-tag" style="background:#1a0a0a;color:#f87171;border:1px solid #991b1b">Needs your input</div>
+    </div>
+    <div class="report-body">
+      <div class="fail">✗ .env.local has placeholder SUPABASE credentials</div>
+      <div style="margin-top:10px;padding:10px;background:#1a0a0a;border-radius:6px;font-size:0.8rem;">
+        <div style="color:#f87171;margin-bottom:4px;font-weight:700;">What you need to do:</div>
+        <div style="color:#94a3b8">Go to app.supabase.com → Settings → API → copy URL and anon key into <code>.env.local</code>. Then tell operator to resume task 02.</div>
+      </div>
+      <div style="margin-top:8px;color:#64748b;font-size:0.8rem">While waiting: agent started task 03 and 07 which have no credential dependency.</div>
+    </div>
+  </div>
+</div>
+
+<!-- WHAT TO RUN WHEN YOU RETURN -->
+<div class="section">
+  <div class="sec-label">When you come back</div>
+  <div class="sec-title">Your 3-command return ritual</div>
+
+  <div class="term">
+    <div class="term-bar"><div class="d dr"></div><div class="d dy"></div><div class="d dg"></div></div>
+    <div class="term-body">
+<span class="t-dim"># 1. What happened while I was away?</span><br>
+<span class="t-white">cat .ay/tracking/REPORT.md</span><br>
+<br>
+<span class="t-dim"># 2. What's ready to review?</span><br>
+<span class="t-white">gh pr list</span><br>
+<br>
+<span class="t-dim"># 3. What needs me? (credentials, decisions)</span><br>
+<span class="t-white">cat .ay/tracking/BLOCKERS.md</span>
+    </div>
+  </div>
+
+  <div class="callout success">
+    <strong>The deal:</strong> You answer questions at the start (plan phase). You handle blockers needing real credentials or decisions. You review PRs at the end. Total active time: 20–30 minutes per major feature set. Everything else is autonomous.
+  </div>
+</div>
+
+</div><!-- /wrap -->
+
+<hr>
+<footer><a href="index.html">← Back to Human Guides</a> · <a href="setup-mcps.html">MCP Setup →</a></footer>
+
+<script src="assets/copy.js"></script>
+</body>
+</html>

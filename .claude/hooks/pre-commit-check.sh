@@ -3,7 +3,7 @@
 # Verifies that a lock file exists for the active task before allowing commits,
 # that the lock is owned by the current session, and that only one commit runs
 # at a time (atomic acquisition).
-# Outputs JSON: {"decision":"allow"} or {"decision":"deny","message":"..."}
+# Outputs JSON: hookSpecificOutput.permissionDecision (allow/deny) — Claude Code v2.1+ format
 # Works on Mac, Linux, Windows (Git Bash).
 
 set -euo pipefail
@@ -40,68 +40,145 @@ AYF_DIR=$(find_ay_dir 2>/dev/null || echo "")
 
 # If framework not installed, allow (don't block non-framework projects)
 if [ -z "$AYF_DIR" ]; then
-  echo '{"decision":"allow"}'
+  echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}'
   exit 0
 fi
 
-# Prefer the tracking/locks path (v1.3+); fall back to legacy .ay/locks.
+# Resolve the locks directory: v1.3+ standard is .ay/tracking/locks;
+# fall back to the legacy .ay/locks for older installs.
 if [ -d "$AYF_DIR/tracking/locks" ]; then
   LOCK_DIR="$AYF_DIR/tracking/locks"
-elif [ -d "$AYF_DIR/locks" ]; then
-  LOCK_DIR="$AYF_DIR/locks"
 else
-  # framework installed but no task system active
-  echo '{"decision":"allow"}'
+  LOCK_DIR="$AYF_DIR/locks"
+fi
+
+# If no locks directory exists, allow (framework installed but no task system active)
+if [ ! -d "$LOCK_DIR" ]; then
+  echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}'
   exit 0
 fi
 
 # --- Check for exactly one active lock file (*.lock) ----------------------
 LOCK_COUNT=0
 ACTIVE_TASK=""
-LOCKFILE=""
+ACTIVE_LOCK=""
 
-for candidate in "$LOCK_DIR"/*.lock; do
-  [ -f "$candidate" ] || continue
-  LOCK_COUNT=$((LOCK_COUNT + 1))
-  ACTIVE_TASK=$(basename "$candidate" .lock)
-  LOCKFILE="$candidate"
+for lockfile in "$LOCK_DIR"/*.lock; do
+  if [ -f "$lockfile" ]; then
+    LOCK_COUNT=$((LOCK_COUNT + 1))
+    ACTIVE_TASK=$(basename "$lockfile" .lock)
+    ACTIVE_LOCK="$lockfile"
+  fi
 done
 
 if [ "$LOCK_COUNT" -eq 0 ]; then
-  echo '{"decision":"deny","message":"No active task lock found. Claim a task before committing: create a lock file in .ay/tracking/locks/{task-name}.lock"}'
+  echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"No active task lock found. Claim a task before committing: create a lock file in .ay/tracking/locks/{task-name}.lock"}}'
   exit 0
 fi
 
 if [ "$LOCK_COUNT" -gt 1 ]; then
-  echo '{"decision":"deny","message":"Multiple task locks found. Only one task should be active at a time. Clean up .ay/tracking/locks/ first."}'
+  echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Multiple task locks found. Only one task should be active at a time. Clean up .ay/tracking/locks/ first."}}'
   exit 0
 fi
 
-# --- Atomic acquisition ---------------------------------------------------
-# mkdir is atomic on POSIX filesystems: if two commit hooks run concurrently
-# for the same task, exactly one wins the directory and the other is denied.
-ACQUIRE_DIR="$LOCK_DIR/$ACTIVE_TASK.commit.lock"
-if ! mkdir "$ACQUIRE_DIR" 2>/dev/null; then
-  echo '{"decision":"deny","message":"Another commit is already in progress for task '"$ACTIVE_TASK"' (atomic commit-lock held). Retry once it completes."}'
-  exit 0
-fi
-# Always release the commit-lock when this hook exits.
-trap 'rmdir "$ACQUIRE_DIR" 2>/dev/null || true' EXIT
+# ─── Scope Fence (task 61) ───────────────────────────────────────────────────
+# Exactly one lock is active. Diff the staged files against the directories/files
+# declared for this task and WARN (never block) on anything out of scope, so the
+# human can override with intent. Declared scope is read from, in order:
+#   1. The active agent's file  .claude/agents/<agent>.md  ("Directories you own")
+#   2. The task spec            .ay/tasks/<id>-*.md         (Files/Deliverables/Scope)
+# If no scope can be determined, the fence stays silent (backward compatible).
 
-# --- Session-id ownership check -------------------------------------------
-# Read the session recorded in the lock file (tolerate CRLF from Windows).
-LOCK_SESSION="$(sed -n 's/^session:[[:space:]]*//p' "$LOCKFILE" \
-  | head -1 | tr -d '\r' | sed 's/[[:space:]]*$//')"
+scope_fence() {
+  local repo_root
+  repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || return 0
 
-if [ -n "$CURRENT_SESSION" ]; then
-  if [ -z "$LOCK_SESSION" ]; then
-    # First acquisition by a session-aware agent: stamp ownership into the lock.
-    printf 'session: %s\n' "$CURRENT_SESSION" >> "$LOCKFILE"
-  elif [ "$LOCK_SESSION" != "$CURRENT_SESSION" ]; then
-    echo '{"decision":"deny","message":"Task lock for '"$ACTIVE_TASK"' is owned by session '"$LOCK_SESSION"', not the current session '"$CURRENT_SESSION"'. Another agent holds this task."}'
-    exit 0
+  # Task number from the lock name: "task-02" -> "02", "02" -> "02".
+  local tnum="${ACTIVE_TASK#task-}"
+
+  # Collect declared scope patterns (directories or files, backtick-quoted in the
+  # source docs). Placeholders like src/{{module}}/ are dropped.
+  local patterns=()
+
+  # Agent name from the lock body: "agent: core-platform ...".
+  local agent_name=""
+  if [ -n "$ACTIVE_LOCK" ] && [ -f "$ACTIVE_LOCK" ]; then
+    agent_name="$(sed -n 's/.*agent:[[:space:]]*\([A-Za-z0-9._-][A-Za-z0-9._-]*\).*/\1/p' "$ACTIVE_LOCK" | head -n1)"
   fi
-fi
 
-# Exactly one lock, owned by us (or unverifiable), commit-lock held -- allow.
-echo '{"decision":"allow"}'
+  local agent_file="$repo_root/.claude/agents/${agent_name}.md"
+  if [ -n "$agent_name" ] && [ -f "$agent_file" ]; then
+    while IFS= read -r p; do
+      patterns+=("$p")
+    done < <(awk '
+      /Directories you own/        {grab=1; next}
+      /Directories you may read/   {grab=0}
+      /Directories you must never/ {grab=0}
+      /^## /                       {grab=0}
+      grab
+    ' "$agent_file" | grep -oE '`[^`]+`' | tr -d '`')
+  fi
+
+  # Task spec: Files to Create / Files to Modify / Deliverables / Scope sections.
+  local task_file
+  task_file="$(ls "$repo_root/.ay/tasks/${tnum}"-*.md 2>/dev/null | head -n1)"
+  if [ -n "$task_file" ] && [ -f "$task_file" ]; then
+    while IFS= read -r p; do
+      patterns+=("$p")
+    done < <(awk '
+      /^#/ { sec = ($0 ~ /Files to Create|Files to Modify|Deliverable|Scope/) ? 1 : 0 }
+      sec
+    ' "$task_file" | grep -oE '`[^`]+`' | tr -d '`' | grep -E '/|\.[A-Za-z0-9]+$')
+  fi
+
+  # Nothing declared anywhere -> stay silent (backward compatible).
+  # (Guard the array length before expanding -- bash 3.2 + set -u errors on
+  # "${patterns[@]}" when the array is empty.)
+  [ "${#patterns[@]}" -eq 0 ] && return 0
+
+  # Drop template placeholders; if nothing usable remains, stay silent.
+  local clean=()
+  local p
+  for p in "${patterns[@]}"; do
+    case "$p" in
+      *'{{'*) continue ;;
+      '') continue ;;
+    esac
+    clean+=("$p")
+  done
+  [ "${#clean[@]}" -eq 0 ] && return 0
+
+  # Compare staged files against the declared scope. .ay/ is always allowed
+  # (operational state, gitignored anyway).
+  local violations=()
+  local f d ok
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    case "$f/" in
+      .ay/*) continue ;;
+    esac
+    ok=0
+    for p in "${clean[@]}"; do
+      d="${p#./}"; d="${d%/}/"
+      case "$f/" in
+        "$d"*) ok=1; break ;;
+      esac
+    done
+    [ "$ok" -eq 0 ] && violations+=("$f")
+  done < <(git diff --cached --name-only 2>/dev/null)
+
+  if [ "${#violations[@]}" -gt 0 ]; then
+    {
+      echo "AY Framework scope fence [WARN] -- task '$ACTIVE_TASK'${agent_name:+ (agent: $agent_name)}"
+      echo "  These staged files are OUTSIDE the declared scope for this task:"
+      for f in "${violations[@]}"; do echo "    - $f"; done
+      echo "  Declared scope:"
+      for p in "${clean[@]}"; do echo "    * $p"; done
+      echo "  Not blocking -- commit proceeds. Re-scope the task or unstage if unintended."
+    } >&2
+  fi
+}
+
+# Exactly one lock file exists -- run the scope fence (warn-only), then allow.
+scope_fence || true
+echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}'

@@ -1,0 +1,33 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash(git commit*)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"/Users/boulanouarwalid/Apps/apps-ayautomate/claude-code-templates/ay-framework/.claude/hooks/pre-commit-check.sh\""
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"/Users/boulanouarwalid/Apps/apps-ayautomate/claude-code-templates/ay-framework/.claude/hooks/session-start.sh\""
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"/Users/boulanouarwalid/Apps/apps-ayautomate/claude-code-templates/ay-framework/.claude/hooks/context-pressure.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}

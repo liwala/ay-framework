@@ -265,6 +265,48 @@ else
 fi
 
 echo ""
+echo "Operator log template (task 86):"
+OL="$FRAMEWORK_DIR/templates/operator-log.jsonl"
+if [[ -f "$OL" ]]; then
+  echo "  PASS  templates/operator-log.jsonl exists"; PASS=$((PASS+1))
+else
+  echo "  FAIL  templates/operator-log.jsonl missing"; FAIL=$((FAIL+1))
+fi
+# First line documents the schema as a comment
+if head -1 "$OL" 2>/dev/null | grep -q '^#'; then
+  echo "  PASS  first line is a comment schema-header"; PASS=$((PASS+1))
+else
+  echo "  FAIL  first line is not a '#' schema-header"; FAIL=$((FAIL+1))
+fi
+# Stripping comments yields valid JSONL (a fresh template has zero data lines)
+OL_BAD=0
+while IFS= read -r line; do
+  case "$line" in ''|\#*) continue;; esac
+  if command -v jq >/dev/null 2>&1; then
+    printf '%s' "$line" | jq -e . >/dev/null 2>&1 || OL_BAD=1
+  fi
+done < "$OL"
+if [[ "$OL_BAD" -eq 0 ]]; then
+  echo "  PASS  data lines (comments stripped) are valid JSONL"; PASS=$((PASS+1))
+else
+  echo "  FAIL  a non-comment line is not valid JSON"; FAIL=$((FAIL+1))
+fi
+# The documented example carries the exact schema (6 fields + a valid action)
+if command -v jq >/dev/null 2>&1; then
+  OL_EX="$(grep '^# {' "$OL" 2>/dev/null | sed 's/^# //' | head -1)"
+  if [[ -n "$OL_EX" ]] && printf '%s' "$OL_EX" | jq -e '
+        has("ts") and has("action") and has("surface") and has("task_id")
+        and has("subject") and has("detail")
+        and (.action | IN("APPROVE","NUDGE","DENY","BLOCKED","HOLD"))' >/dev/null 2>&1; then
+    echo "  PASS  documented example has 6 fields + valid action enum"; PASS=$((PASS+1))
+  else
+    echo "  FAIL  documented example missing fields or bad action enum"; FAIL=$((FAIL+1))
+  fi
+else
+  echo "  WARN  jq absent — skipped operator-log JSON schema check"; WARN=$((WARN+1))
+fi
+
+echo ""
 echo "======================================"
 echo "Results: $PASS passed, $FAIL failed, $WARN warnings"
 if [[ "$FAIL" -eq 0 ]]; then

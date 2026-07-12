@@ -255,6 +255,34 @@ function install(targetRoot, runtime, installHooks) {
     actions.push("Hooks (session-start + pre-commit)");
   }
 
+  // 11. Install git post-checkout hook — keeps .ay/ as single source of truth
+  // across all worktrees. Symlinks .ay/ in linked worktrees and marks
+  // .ay/tracking files with skip-worktree so old branches can't overwrite live state.
+  try {
+    const gitDir = path.join(targetRoot, ".git");
+    if (fs.existsSync(gitDir)) {
+      const gitHooksDir = path.join(gitDir, "hooks");
+      fs.mkdirSync(gitHooksDir, { recursive: true });
+      const postCheckout = path.join(gitHooksDir, "post-checkout");
+      fs.writeFileSync(postCheckout, `#!/usr/bin/env bash
+# ay-framework: keep .ay/ as single shared source of truth across worktrees
+GIT_COMMON="$(git rev-parse --git-common-dir 2>/dev/null)" || exit 0
+GIT_DIR="$(git rev-parse --git-dir 2>/dev/null)" || exit 0
+WORKTREE_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+MAIN_ROOT="$(dirname "$GIT_COMMON")"
+if [ "$GIT_COMMON" != "$GIT_DIR" ] && [ -d "$MAIN_ROOT/.ay" ]; then
+  [ -d "$WORKTREE_ROOT/.ay" ] && [ ! -L "$WORKTREE_ROOT/.ay" ] && rm -rf "$WORKTREE_ROOT/.ay"
+  [ ! -e "$WORKTREE_ROOT/.ay" ] && ln -sfn "$MAIN_ROOT/.ay" "$WORKTREE_ROOT/.ay"
+fi
+for f in ".ay/tracking/BOARD.md" ".ay/tracking/HANDOFFS.md"; do
+  git ls-files --error-unmatch "$f" >/dev/null 2>&1 && git update-index --skip-worktree "$f" 2>/dev/null || true
+done
+`);
+      fs.chmodSync(postCheckout, 0o755);
+      actions.push("git post-checkout hook (.ay/ worktree sync)");
+    }
+  } catch { /* non-fatal — git repo may not exist yet */ }
+
   return actions;
 }
 
@@ -378,9 +406,26 @@ async function main() {
   }
   print("");
   print("  ─────────────────────────────────────────────────────");
+  print("  How it works:");
+  print("");
+  print("  Claude Code auto-loads .claude/CLAUDE.md at every session start.");
+  print("  That file tells agents:");
+  print("    • How to find .ay/ from any worktree or branch");
+  print("    • What each subfolder is for (BOARD, HANDOFFS, locks, tasks...)");
+  print("    • The lock protocol (claim → build → release)");
+  print("    • The drift checklist (run before every commit)");
+  print("");
+  print("  At any moment, agents can check live state with:");
+  print("");
+  print("    AY=$(dirname $(git rev-parse --git-common-dir))/.ay");
+  print("    cat $AY/tracking/BOARD.md      # task pipeline");
+  print("    cat $AY/tracking/HANDOFFS.md   # messages from other agents");
+  print("    ls  $AY/tracking/locks/        # who is working right now");
+  print("");
+  print("  ─────────────────────────────────────────────────────");
   print("  Next steps:");
   print("");
-  print("  1. Open your AI coding agent in this project");
+  print("  1. Open Claude Code in this project");
   print("  2. Say: \"I want to build [describe your project]\"");
   print("  3. Run /go to start the autonomous build cycle");
   print("");

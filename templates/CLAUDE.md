@@ -5,14 +5,77 @@
 ## On Session Start
 
 1. Read this file
-2. Check if `.ay/state.json` exists:
+2. Resolve `.ay/` — the operational state directory (see **Using .ay/** below)
+3. Check if `.ay/state.json` exists:
    - If YES: load project context, read BOARD.md, check for paused sessions
    - If NO: this is first contact -- run the **First Contact Protocol** below
-3. Read `.ay/tracking/HANDOFFS.md` (last 5 entries)
-4. Check `.ay/tracking/locks/` for active locks
-5. Determine: what mode am I in? what agent am I? what task?
-6. Load the appropriate mode file from `.claude/`
-7. Start working (or run /go to auto-pick)
+4. Read `.ay/tracking/HANDOFFS.md` (last 5 entries)
+5. Check `.ay/tracking/locks/` for active locks
+6. Determine: what mode am I in? what agent am I? what task?
+7. Load the appropriate mode file from `.claude/`
+8. Start working (or run /go to auto-pick)
+
+## Using .ay/ — Operational State (read this before touching any .ay/ file)
+
+`.ay/` is the nervous system of the swarm. Every agent reads and writes it. It is:
+- ✅ Always on disk, shared across all worktrees and branches
+- ✅ One source of truth — BOARD, HANDOFFS, and locks are the same file for every agent
+- ❌ Never committed to git (gitignored)
+- ❌ Never appears in a PR diff
+
+### Find .ay/ from any context
+
+```bash
+# Works from the main repo AND any linked git worktree
+AY="$(dirname "$(git rev-parse --git-common-dir 2>/dev/null)")/.ay"
+ls "$AY/tracking/BOARD.md"   # verify it's there
+```
+
+Do not hardcode `$(pwd)/.ay` — in a worktree that resolves to the wrong directory.
+
+### What each subfolder is for
+
+| Path | Purpose |
+|---|---|
+| `.ay/tracking/BOARD.md` | Kanban — source of truth for task status |
+| `.ay/tracking/HANDOFFS.md` | Async messages between agents: gotchas, discoveries, unblocks |
+| `.ay/tracking/AGENTS-LOG.md` | Append-only activity log |
+| `.ay/tracking/BLOCKERS.md` | What is stuck and why |
+| `.ay/tracking/DECISIONS.md` | Architecture decision records |
+| `.ay/tracking/locks/` | File mutex — one `.lock` per active agent |
+| `.ay/tasks/` | Task spec files — your source of truth for deliverables |
+| `.ay/plans/` | Per-task plan folders created by /plan |
+| `.ay/learnings.jsonl` | Cross-session learnings (append-only JSONL) |
+| `.ay/state.json` | Project metadata |
+
+### Lock protocol — do this before writing any code
+
+```bash
+AY="$(dirname "$(git rev-parse --git-common-dir 2>/dev/null)")/.ay"
+
+# 1. Claim task
+echo "agent: core-platform  started: $(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  > "$AY/tracking/locks/task-${TASK_N}.lock"
+
+# 2. Build (only within your declared scope)
+
+# 3. Release
+rm "$AY/tracking/locks/task-${TASK_N}.lock"
+# Update BOARD.md: IN PROGRESS → DONE
+# Append to HANDOFFS.md: what you found, what's unblocked
+```
+
+If a lock already exists for your task — stop. Read HANDOFFS.md. Pick another task.
+
+### Drift checklist — run before every commit
+
+```bash
+# .ay/ must NOT appear in your diff
+git diff --name-only HEAD | grep "^\.ay/" && echo "DRIFT — remove .ay/ from commit" || echo "ok"
+
+# Your lock must exist
+ls "$AY/tracking/locks/task-${TASK_N}.lock" || echo "MISSING LOCK — create it first"
+```
 
 ## First Contact Protocol
 
@@ -79,6 +142,19 @@ Create `.ay/state.json`:
   "total_tasks": N
 }
 ```
+
+## Finding .ay/ in Worktrees
+
+`.ay/` is gitignored (operational state, not code). In a linked git worktree it
+may not be at `$(pwd)/.ay/` — always resolve it with:
+
+```bash
+AY="$(dirname "$(git rev-parse --git-common-dir 2>/dev/null)")/.ay"
+```
+
+This works from any worktree or the main repo. A `post-checkout` git hook
+auto-symlinks `.ay/` into new worktrees so relative paths (`cat .ay/tracking/BOARD.md`)
+also work without the resolver. Never hardcode the path.
 
 ## Framework Structure
 

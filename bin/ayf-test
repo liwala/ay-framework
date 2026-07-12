@@ -115,6 +115,25 @@ else
 fi
 
 echo ""
+echo ".ay/ single-source-of-truth:"
+# .ay/ must not be tracked in git (gitignored operational state)
+TRACKED_AY="$(git -C "$FRAMEWORK_DIR" ls-files .ay/ 2>/dev/null)"
+if [[ -z "$TRACKED_AY" ]]; then
+  echo "  PASS  .ay/ is not tracked in git"; PASS=$((PASS+1))
+else
+  echo "  FAIL  .ay/ files are tracked in git (run: git rm --cached .ay/...)"; FAIL=$((FAIL+1))
+  echo "$TRACKED_AY" | sed 's/^/          /'
+fi
+
+# .ay/ resolver must work (git common-dir approach)
+AY_RESOLVED="$(dirname "$(git -C "$FRAMEWORK_DIR" rev-parse --git-common-dir 2>/dev/null)")/.ay"
+if [[ -d "$AY_RESOLVED" ]]; then
+  echo "  PASS  .ay/ resolver works: $AY_RESOLVED"; PASS=$((PASS+1))
+else
+  echo "  WARN  .ay/ resolver returned non-existent path: $AY_RESOLVED"; WARN=$((WARN+1))
+fi
+
+echo ""
 echo "======================================"
 echo "Results: $PASS passed, $FAIL failed, $WARN warnings"
 if [[ "$FAIL" -eq 0 ]]; then

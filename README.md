@@ -18,7 +18,7 @@
 <p align="center">
   <a href="#install"><img src="https://img.shields.io/badge/npx-ay--framework-7c3aed?style=for-the-badge&logo=npm&logoColor=white" alt="Install"/></a>
   <a href="#the-go-cycle"><img src="https://img.shields.io/badge//%2Fgo-autonomous_cycle-06b6d4?style=for-the-badge" alt="/go"/></a>
-  <a href="#modes"><img src="https://img.shields.io/badge/6_modes-18_commands-7c3aed?style=for-the-badge" alt="Modes"/></a>
+  <a href="#modes"><img src="https://img.shields.io/badge/6_modes-26_commands-7c3aed?style=for-the-badge" alt="Modes"/></a>
   <a href="#install"><img src="https://img.shields.io/badge/6_runtimes-Claude%20%7C%20Cursor%20%7C%20Windsurf%20%7C%20Codex%20%7C%20Trae%20%7C%20Kiro-06b6d4?style=for-the-badge" alt="Runtimes"/></a>
 </p>
 
@@ -86,7 +86,7 @@ cd ~/.claude/skills/ay-framework && ./setup
 
 1. Interactive prompt: **global** (`~/.claude`) or **local** (`./.claude`)
 2. If `CLAUDE.md` exists: **injects** AY Framework section (never overwrites your config)
-3. Installs 6 modes, 13 commands, tracking layer, templates, hooks
+3. Installs 6 modes, 26 commands, tracking layer, templates, hooks
 4. Creates `.ay/` directory for framework operational state
 
 **After install**, open Claude Code and say:
@@ -195,6 +195,7 @@ ayf add agent web-builder apps/web/
 | Command | What it does |
 |:--------|:-------------|
 | **`/go`** | **Full autonomous cycle** -- the main one |
+| `/goal <objective>` | Sustained all-day work: decompose one objective into tasks, work them back-to-back |
 | `/plan N` | Plan task N with full research |
 | `/task-start N` | Start building task N |
 | `/task-done N` | Mark task N complete |
@@ -203,17 +204,24 @@ ayf add agent web-builder apps/web/
 | `/pause` | Save state for session handoff |
 | `/continue` | Continue from paused session |
 | `/review` | Code review (fix-first) |
+| `/review-pack N` | Generate an HTML review pack with screenshots + guided questions |
+| `/self-test N` | Walk `tests.md` via browser automation, write findings |
 | `/qa` | Run tests (diff-aware) |
 | `/ship` | Deploy with checklist |
 | `/learn` | Capture a learning |
 | `/verify-plan N` | 8-dimension plan quality check |
+| `/verify-done N` | Diff actual files vs task spec, score completeness |
 | `/fix` | Investigate + fix a bug (root cause > fix > verify > prevent) |
 | `/scaffold` | Generate boilerplate matching your project's patterns |
 | `/audit` | Security + performance + quality audit with severity report |
 | `/explain` | Explain code, architecture, or generate documentation |
 | `/refactor` | Safe refactoring with tests passing before and after |
+| `/spawn` | Launch sub-agents in isolated cmux workspaces |
+| `/ayf-brain` | Search learnings + DECISIONS + HANDOFFS (SQLite FTS) |
+| `/ayf-lint` | Warn when `CLAUDE.md` exceeds its size budget |
+| `/context-router` | Detect session signals and surface the right command |
 
-**18 commands that cover what others need 66+ for.** Each command is a compound workflow, not a single action.
+**26 commands that cover what others need 66+ for.** Each command is a compound workflow, not a single action.
 
 ### Tracking
 
@@ -270,12 +278,16 @@ Required mode creates a `PreToolUse` hook that checks for the framework on every
 The `ayf` CLI manages the framework after install:
 
 ```bash
+ayf init [flags]               # Install into a project (--local --global --yes --runtime=<rt>)
+ayf scan                       # Scan project: stack, tools, config, suggestions
 ayf status                     # Components, pipeline, agents
 ayf doctor                     # Health check -- find missing files
 ayf add agent <name> <scope>   # Add a new agent definition
 ayf add skill <name>           # Add a new skill pack
 ayf add task <N> <title>       # Add a new task file
 ayf upgrade                    # Update modes + commands to latest
+ayf release <bump>             # Cut a release: bump, changelog, smoke, tag, publish
+ayf version                    # Show version
 ```
 
 <br/>
@@ -290,10 +302,9 @@ your-project/
   Human/                       # Offline HTML documentation
     index.html                 #   Getting started + theme toggle
     onboarding.html            #   Session manager tiers + first-contact checklist
-    mcp-setup.html             #   MCP server configuration
+    setup-mcps.html            #   MCP server configuration
     autonomous-mode.html       #   /go cycle deep-dive
-    janitor.html               #   Background cleanup agent
-    agent-registry.html        #   .claude/sessions/ format
+    janitor-agent.html         #   Background cleanup agent
   .ay/                         # Framework operational state
     state.json                 #   Project metadata
     tracking/                  #   BOARD, HANDOFFS, locks
@@ -311,7 +322,7 @@ your-project/
     CLAUDE-SHIP.md
     CLAUDE-RETRO.md
     agents/                    #   Agent definitions
-    commands/                  #   13 slash commands
+    commands/                  #   26 slash commands
     skills/                    #   Domain knowledge packs
     hooks/                     #   Optimization hooks
 ```
@@ -406,7 +417,7 @@ After every task, Claude compares what was planned vs what was actually built. D
 | Session handoff | None | /pause + /continue with full context |
 | Retro | Basic retro skill | Data-driven: git metrics, JSON trends |
 | Deployment | /ship skill | Full checklist + rollback + monitoring |
-| CLI | None | ayf status, doctor, add agent/skill/task |
+| CLI | None | ayf init, scan, status, doctor, upgrade, release, add agent/skill/task |
 | Team mode | Hook-based enforcement | Hook-based + CLAUDE.md injection |
 
 Both tools are complementary. You can use gstack's `/review` and `/qa` alongside AY Framework's lifecycle management.
@@ -419,7 +430,7 @@ Both tools are complementary. You can use gstack's `/review` and `/qa` alongside
 
 ### Structured Build Lifecycle vs Command Library
 
-GSD gives you 66 individual commands (`/gsd-add-tests`, `/gsd-refactor`, `/gsd-debug`, etc.). Each runs independently. AY Framework gives you **one cycle** (`/go`) that chains planning, building, reviewing, testing, and learning into a single autonomous loop. The 13 commands exist to control that cycle, not to be used in isolation.
+GSD gives you 66 individual commands (`/gsd-add-tests`, `/gsd-refactor`, `/gsd-debug`, etc.). Each runs independently. AY Framework gives you **one cycle** (`/go`) that chains planning, building, reviewing, testing, and learning into a single autonomous loop. The 26 commands exist to control that cycle, not to be used in isolation.
 
 ### Multi-Agent Architecture vs Single-Agent Commands
 
@@ -439,13 +450,13 @@ GSD installs commands and that's it -- no persistent state between sessions. AY 
 
 ### Data-Driven Retrospectives
 
-GSD has no retro system. AY Framework's `/retro` computes metrics from git history -- commits, files changed, test ratio, health score, blockers hit, deviations from plan. Outputs both JSON (for trend tracking) and markdown (for humans). Compares against previous retros to show improvement or regression.
+GSD has no retro system. AY Framework's **RETRO mode** computes metrics from git history -- commits, files changed, test ratio, health score, blockers hit, deviations from plan. Outputs both JSON (for trend tracking) and markdown (for humans). Compares against previous retros to show improvement or regression.
 
 ### Comparison Table
 
 | Feature | GSD | ay-framework |
 |:--------|:----|:-------------|
-| Commands | 66 individual commands | 18 compound commands (each replaces 3-5) |
+| Commands | 66 individual commands | 26 compound commands (each replaces 3-5) |
 | Architecture | Flat command library | 7-layer swarm (router > mode > agent > task > skill > tracking > state) |
 | Agent model | Single agent | Multi-agent with scoped ownership |
 | Task management | None | Dependency graph + pipeline board |
@@ -479,7 +490,6 @@ The guides cover:
 | **MCP Setup** | Connecting MCP servers, tool permissions |
 | **Autonomous Mode** | How `/go` works, the two human gates, when to intervene |
 | **Janitor Agent** | Background cleanup tasks, lock recovery, drift detection |
-| **Agent Registry** | `.claude/sessions/` format, how agents register themselves |
 
 The index page includes a **light/dark theme toggle** and a "why you matter" section on the philosophy behind human-in-the-loop design.
 

@@ -7,6 +7,10 @@
           {
             "type": "command",
             "command": "bash \"/Users/boulanouarwalid/Apps/apps-ayautomate/claude-code-templates/ay-framework/.claude/hooks/pre-commit-check.sh\""
+          },
+          {
+            "type": "command",
+            "command": ".claude/hooks/pre-commit-check.sh"
           }
         ]
       }
@@ -25,6 +29,16 @@
           {
             "type": "command",
             "command": "bash \"/Users/boulanouarwalid/Apps/apps-ayautomate/claude-code-templates/ay-framework/.claude/hooks/context-pressure.sh\""
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": ".claude/hooks/session-start.sh"
           }
         ]
       }

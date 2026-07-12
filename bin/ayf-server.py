@@ -1,13 +1,44 @@
 #!/usr/bin/env python3
-"""ayf-server -- AY Framework HTTP feedback server (stdlib only, no pip deps)."""
+"""ayf-server -- AY Framework HTTP feedback server.
+
+Bridges the HTML review packs (see /review-pack, task #51) with the agent swarm:
+a human opens a review pack in the browser, reads it, and submits a verdict that
+lands back on disk where the agents can read it.
+
+Stdlib only -- no pip dependencies. Runs anywhere Python 3.7+ is available.
+
+Routes
+------
+GET  /                     Health check (JSON).
+GET  /review-pack/<N>      Serve the HTML review pack for task N from
+                           .ay/reviews/task-<N>-review.html.
+POST /verdict              Accept JSON {task, verdict, notes} where verdict is
+                           'pass' or 'needs-work'; write .ay/retros/verdict-<N>.json.
+GET  /status               JSON list of every task that has a review pack and/or
+                           a recorded verdict, with its verdict status.
+
+Config
+------
+AYF_PORT         Port to listen on (default 8742). --port overrides.
+AYF_REVIEWS_DIR  Review-pack directory (default .ay/reviews).
+AYF_RETROS_DIR   Verdict output directory (default .ay/retros).
+"""
 
 import argparse
+import datetime
 import json
 import os
+import re
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+DEFAULT_PORT = 8742
+VALID_VERDICTS = ("pass", "needs-work")
+
+# task-<N>-review.html  /  verdict-<N>.json
+REVIEW_RE = re.compile(r"^task-(\d+)-review\.html$")
+VERDICT_RE = re.compile(r"^verdict-(\d+)\.json$")
 
 CORS_HEADERS = {
     "Access-Control-Allow-Origin": "*",
@@ -16,229 +47,228 @@ CORS_HEADERS = {
 }
 
 
-def get_reviews_dir(default=".ay/reviews"):
-    return Path(os.environ.get("AYF_REVIEWS_DIR", default))
+def _utc_now_iso():
+    return datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
 
 
-def _resolve_reviews_dir(reviews_dir: Path) -> Path:
-    return reviews_dir
-
-
-def make_handler(reviews_dir: Path):
+def make_handler(reviews_dir: Path, retros_dir: Path):
     class AYFHandler(BaseHTTPRequestHandler):
-        _reviews_dir = reviews_dir
+        server_version = "ayf-server/1.0"
 
+        # --- infra -------------------------------------------------------
         def log_message(self, fmt, *args):
             sys.stderr.write(f"[ayf-server] {self.address_string()} - {fmt % args}\n")
 
-        def _set_headers(self, code: int, content_type: str = "application/json"):
+        def _set_headers(self, code, content_type):
             self.send_response(code)
             self.send_header("Content-Type", content_type)
             for key, val in CORS_HEADERS.items():
                 self.send_header(key, val)
             self.end_headers()
 
-        def _send_json(self, code: int, data: dict):
-            body = json.dumps(data).encode("utf-8")
+        def _send_json(self, code, data):
+            body = json.dumps(data, indent=2).encode("utf-8")
             self._set_headers(code, "application/json")
             self.wfile.write(body)
 
-        def _send_html(self, code: int, body: bytes):
+        def _send_html(self, code, body: bytes):
             self._set_headers(code, "text/html; charset=utf-8")
             self.wfile.write(body)
 
         def _read_body(self) -> bytes:
-            length = int(self.headers.get("Content-Length", 0))
-            return self.rfile.read(length) if length else b""
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+            except (TypeError, ValueError):
+                length = 0
+            return self.rfile.read(length) if length > 0 else b""
 
-        def _task_dir(self, task_id: str) -> Path:
-            return self._reviews_dir / task_id
-
-        def _glob_rounds(self, task_id: str):
-            task_dir = self._task_dir(task_id)
-            if not task_dir.exists():
-                return []
-            files = sorted(task_dir.glob("human-review-round-*.json"))
-            return files
-
+        # --- routing -----------------------------------------------------
         def do_OPTIONS(self):
-            self._set_headers(200)
+            self._set_headers(204, "text/plain")
 
         def do_GET(self):
-            path = self.path.rstrip("/") or "/"
+            path = self.path.split("?", 1)[0].rstrip("/") or "/"
 
-            # GET /
             if path == "/":
                 self._send_json(200, {
-                    "status": "ok",
                     "server": "ayf-server",
-                    "version": "1.0",
+                    "status": "ok",
+                    "reviews_dir": str(reviews_dir),
+                    "retros_dir": str(retros_dir),
                 })
                 return
 
-            # GET /review/task-N
-            if path.startswith("/review/"):
-                parts = path.split("/")
-                # parts: ['', 'review', 'task-N']
-                if len(parts) == 3:
-                    task_id = parts[2]
-                    if self._is_valid_task_id(task_id):
-                        rounds = self._glob_rounds(task_id)
-                        if not rounds:
-                            self._send_json(200, {"round": 0, "status": "no_review"})
-                        else:
-                            latest = rounds[-1]
-                            try:
-                                data = json.loads(latest.read_text(encoding="utf-8"))
-                                self._send_json(200, data)
-                            except Exception as e:
-                                self._send_json(500, {"error": str(e)})
-                        return
+            if path == "/status":
+                self._send_json(200, self._collect_status())
+                return
 
-            # GET /task-N or /task-N/review-pack.html
-            task_id, serve_html = self._parse_html_path(path)
-            if task_id is not None and serve_html:
-                html_file = self._task_dir(task_id) / "review-pack.html"
-                if html_file.exists():
-                    try:
-                        body = html_file.read_bytes()
-                        self._send_html(200, body)
-                    except Exception as e:
-                        self._send_json(500, {"error": str(e)})
-                else:
-                    self._send_json(404, {"error": "review-pack.html not found", "task": task_id})
+            if path.startswith("/review-pack/"):
+                task_n = self._task_number(path[len("/review-pack/"):])
+                if task_n is None:
+                    self._send_json(400, {"error": "task must be a positive integer"})
+                    return
+                html_file = reviews_dir / f"task-{task_n}-review.html"
+                if not html_file.is_file():
+                    self._send_json(404, {
+                        "error": "review pack not found",
+                        "task": task_n,
+                        "expected": str(html_file),
+                    })
+                    return
+                self._send_html(200, html_file.read_bytes())
                 return
 
             self._send_json(404, {"error": "not found", "path": self.path})
 
         def do_POST(self):
-            path = self.path.rstrip("/")
+            path = self.path.split("?", 1)[0].rstrip("/") or "/"
 
-            # POST /review/task-N
-            if path.startswith("/review/"):
-                parts = path.split("/")
-                if len(parts) == 3:
-                    task_id = parts[2]
-                    if self._is_valid_task_id(task_id):
-                        raw = self._read_body()
-                        try:
-                            feedback = json.loads(raw) if raw else {}
-                        except json.JSONDecodeError as e:
-                            self._send_json(400, {"error": f"invalid JSON: {e}"})
-                            return
-
-                        task_dir = self._task_dir(task_id)
-                        task_dir.mkdir(parents=True, exist_ok=True)
-
-                        existing = self._glob_rounds(task_id)
-                        if existing:
-                            # Extract max round number
-                            max_round = 0
-                            for f in existing:
-                                stem = f.stem  # human-review-round-N
-                                try:
-                                    n = int(stem.split("-")[-1])
-                                    if n > max_round:
-                                        max_round = n
-                                except ValueError:
-                                    pass
-                            next_round = max_round + 1
-                        else:
-                            next_round = 1
-
-                        filename = f"human-review-round-{next_round}.json"
-                        out_path = task_dir / filename
-
-                        # Inject round into payload
-                        if isinstance(feedback, dict):
-                            feedback["round"] = next_round
-
-                        out_path.write_text(json.dumps(feedback, indent=2), encoding="utf-8")
-
-                        self._send_json(200, {
-                            "saved": True,
-                            "round": next_round,
-                            "path": str(out_path),
-                        })
-                        return
+            if path == "/verdict":
+                self._handle_verdict()
+                return
 
             self._send_json(404, {"error": "not found", "path": self.path})
 
-        @staticmethod
-        def _is_valid_task_id(task_id: str) -> bool:
-            """Accept task-N where N is one or more digits."""
-            if not task_id.startswith("task-"):
-                return False
-            suffix = task_id[len("task-"):]
-            return suffix.isdigit() and len(suffix) > 0
+        # --- handlers ----------------------------------------------------
+        def _handle_verdict(self):
+            raw = self._read_body()
+            try:
+                payload = json.loads(raw) if raw else {}
+            except json.JSONDecodeError as e:
+                self._send_json(400, {"error": f"invalid JSON: {e}"})
+                return
+
+            if not isinstance(payload, dict):
+                self._send_json(400, {"error": "body must be a JSON object"})
+                return
+
+            task_n = self._task_number(payload.get("task"))
+            if task_n is None:
+                self._send_json(400, {"error": "'task' must be a positive integer"})
+                return
+
+            verdict = payload.get("verdict")
+            if verdict not in VALID_VERDICTS:
+                self._send_json(400, {
+                    "error": "'verdict' must be one of " + " | ".join(VALID_VERDICTS),
+                    "got": verdict,
+                })
+                return
+
+            notes = payload.get("notes", "")
+            if not isinstance(notes, str):
+                self._send_json(400, {"error": "'notes' must be a string"})
+                return
+
+            record = {
+                "task": task_n,
+                "verdict": verdict,
+                "notes": notes,
+                "received_at": _utc_now_iso(),
+            }
+            retros_dir.mkdir(parents=True, exist_ok=True)
+            out_path = retros_dir / f"verdict-{task_n}.json"
+            out_path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+
+            self._send_json(200, {"saved": True, "task": task_n, "path": str(out_path)})
+
+        def _collect_status(self):
+            tasks = {}  # n -> {task, review_pack, verdict, notes}
+
+            if reviews_dir.is_dir():
+                for f in reviews_dir.iterdir():
+                    m = REVIEW_RE.match(f.name)
+                    if m:
+                        n = int(m.group(1))
+                        tasks.setdefault(n, self._blank(n))["review_pack"] = True
+
+            if retros_dir.is_dir():
+                for f in retros_dir.iterdir():
+                    m = VERDICT_RE.match(f.name)
+                    if not m:
+                        continue
+                    n = int(m.group(1))
+                    entry = tasks.setdefault(n, self._blank(n))
+                    try:
+                        data = json.loads(f.read_text(encoding="utf-8"))
+                        entry["verdict"] = data.get("verdict")
+                        entry["notes"] = data.get("notes", "")
+                        entry["received_at"] = data.get("received_at")
+                    except (json.JSONDecodeError, OSError):
+                        entry["verdict"] = "unreadable"
+
+            return {"tasks": [tasks[n] for n in sorted(tasks)]}
 
         @staticmethod
-        def _parse_html_path(path: str):
-            """
-            Returns (task_id, True) for:
-              /task-N
-              /task-N/review-pack.html
-            Returns (None, False) otherwise.
-            """
-            parts = path.lstrip("/").split("/")
-            if len(parts) == 1:
-                task_id = parts[0]
-                if AYFHandler._is_valid_task_id(task_id):
-                    return task_id, True
-            elif len(parts) == 2:
-                task_id = parts[0]
-                if AYFHandler._is_valid_task_id(task_id) and parts[1] == "review-pack.html":
-                    return task_id, True
-            return None, False
+        def _blank(n):
+            return {"task": n, "review_pack": False, "verdict": None, "notes": ""}
+
+        @staticmethod
+        def _task_number(raw):
+            """Coerce a path segment or JSON value into a positive int, or None."""
+            if isinstance(raw, bool):
+                return None
+            if isinstance(raw, int):
+                return raw if raw > 0 else None
+            if isinstance(raw, str):
+                s = raw.strip()
+                if s.isdigit() and int(s) > 0:
+                    return int(s)
+            return None
 
     return AYFHandler
 
 
-def main():
+def resolve_port(cli_port):
+    if cli_port is not None:
+        return cli_port
+    env_port = os.environ.get("AYF_PORT")
+    if env_port:
+        try:
+            return int(env_port)
+        except ValueError:
+            sys.stderr.write(f"[ayf-server] invalid AYF_PORT={env_port!r}, using {DEFAULT_PORT}\n")
+    return DEFAULT_PORT
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(
         description="ayf-server -- AY Framework stdlib HTTP feedback server",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
-Routes:
-  GET  /                         Health check
-  GET  /review/task-N            Latest human review JSON
-  POST /review/task-N            Submit feedback JSON
-  GET  /task-N                   Serve review-pack.html
-  GET  /task-N/review-pack.html  Serve review-pack.html
-  OPTIONS *                      CORS preflight (200)
-        """,
     )
-    parser.add_argument(
-        "--port",
-        type=int,
-        default=3847,
-        help="Port to listen on (default: 3847)",
-    )
-    parser.add_argument(
-        "--reviews-dir",
-        default=".ay/reviews",
-        help="Path to reviews directory (default: .ay/reviews)",
-    )
-    args = parser.parse_args()
+    parser.add_argument("--port", type=int, default=None,
+                        help=f"Port to listen on (default: $AYF_PORT or {DEFAULT_PORT})")
+    parser.add_argument("--reviews-dir",
+                        default=os.environ.get("AYF_REVIEWS_DIR", ".ay/reviews"),
+                        help="Directory holding task-<N>-review.html packs")
+    parser.add_argument("--retros-dir",
+                        default=os.environ.get("AYF_RETROS_DIR", ".ay/retros"),
+                        help="Directory to write verdict-<N>.json into")
+    args = parser.parse_args(argv)
 
+    port = resolve_port(args.port)
     reviews_dir = Path(args.reviews_dir)
-    handler_class = make_handler(reviews_dir)
+    retros_dir = Path(args.retros_dir)
 
     host = "127.0.0.1"
-    server = HTTPServer((host, args.port), handler_class)
+    handler_class = make_handler(reviews_dir, retros_dir)
+    server = HTTPServer((host, port), handler_class)
 
-    sys.stderr.write(
-        f"[ayf-server] Listening on http://{host}:{args.port}  "
-        f"(reviews-dir: {reviews_dir})\n"
-    )
+    url = f"http://{host}:{port}"
+    sys.stderr.write(f"[ayf-server] AY Framework feedback server\n")
+    sys.stderr.write(f"[ayf-server] Listening on {url}\n")
+    sys.stderr.write(f"[ayf-server]   review packs : {url}/review-pack/<N>\n")
+    sys.stderr.write(f"[ayf-server]   submit verdict: POST {url}/verdict\n")
+    sys.stderr.write(f"[ayf-server]   task status   : {url}/status\n")
+    sys.stderr.write(f"[ayf-server]   reviews-dir={reviews_dir}  retros-dir={retros_dir}\n")
     sys.stderr.write("[ayf-server] Press Ctrl+C to stop.\n")
+    sys.stderr.flush()
 
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        sys.stderr.write("\n[ayf-server] Shutting down gracefully.\n")
+        sys.stderr.write("\n[ayf-server] Shutting down.\n")
+    finally:
         server.server_close()
-        sys.exit(0)
 
 
 if __name__ == "__main__":

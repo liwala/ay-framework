@@ -2,196 +2,254 @@
 name: ayf:cmux
 description: |
   Real parallel agent spawning via cmux terminal orchestration.
-  Use to launch multiple Claude agents simultaneously in isolated workspaces,
-  monitor their state, and coordinate their work from a conductor session.
+  Use to launch multiple Claude Code agents simultaneously in isolated workspaces,
+  monitor their state, answer their permission prompts, and coordinate their work
+  from one conductor session.
 tags: [multi-agent, parallel, orchestration, cmux, swarm]
-requires: cmux >= 0.64
+requires: cmux (cmux.app running)
 ---
 
 # AY Framework × cmux — Real Parallel Agents
 
-cmux turns ay-framework's "one Claude wearing hats" into a real multi-agent swarm. Each agent runs as a separate Claude process in its own workspace. This skill teaches the conductor (you) how to spawn, monitor, and coordinate them.
+cmux turns ay-framework's "one Claude wearing hats" into a real multi-agent swarm.
+Each agent runs as its own Claude Code process in its own cmux workspace. This skill
+teaches the **conductor** (you) how to spawn, drive, monitor, and coordinate them.
 
-## Check if cmux is available
+Everything below uses only commands verified against the live `cmux` CLI. When in
+doubt, run `cmux --help` or `cmux <command> --help`.
+
+> **Tip:** `cmux` prints a one-line deprecation notice for some legacy aliases (e.g.
+> `list-workspaces`). Set `CMUX_QUIET=1` in your environment to silence those notices
+> so they don't pollute `read-screen` parsing.
+
+## 1. Prerequisites — is cmux up?
 
 ```bash
-cmux ping   # → OK if running
-cmux tree   # full workspace hierarchy
+cmux ping              # → "PONG" when the cmux daemon is running
+cmux list-workspaces   # list every workspace (alias for `cmux workspace list`)
 ```
 
-If `cmux ping` fails, cmux.app is not running — open it first.
+- `cmux ping` returns **`PONG`** (not "OK"). Any other output / non-zero exit → cmux.app
+  is not running; open it before spawning anything.
+- `cmux list-workspaces` prints one row per workspace. The current one is marked `*`:
 
-## Spawn an agent for a task
+  ```
+    workspace:2  loops
+    workspace:3  tasks
+  * workspace:9  ay-framework  [selected]
+  ```
 
-```bash
-# Spawn an agent for task #5 in its own workspace
-WS=$(cmux --json new-workspace | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
-cmux rename-workspace --workspace "$WS" "task-5-review-pack"
-cmux workspace-action --action set-color --color Green --workspace "$WS"
+  Parse the `workspace:N` **ref** from column 1 — that ref is what every other command
+  takes via `--workspace`.
 
-# Launch Claude in that workspace
-cmux send --workspace "$WS" "cd $(pwd) && claude"
-cmux send-key --workspace "$WS" "enter"
+## 2. Launch an agent in a new workspace
 
-# Poll until ready (don't blind-sleep)
-for i in 1 2 3 4 5 6; do
-  sleep 2
-  cmux read-screen --workspace "$WS" --lines 5 | grep -qE "What do you want|❯" && break
-done
-
-# Dispatch the task
-cmux send --workspace "$WS" "/task-start 5"
-sleep 0.3
-cmux send-key --workspace "$WS" "enter"
-
-# Verify it accepted the prompt (spinner should appear)
-sleep 3
-cmux read-screen --workspace "$WS" --lines 10
-```
-
-## Color conventions for ay-framework agents
-
-| Color | Meaning |
-|---|---|
-| Green | Agent working (IN PROGRESS) |
-| Amber | Agent waiting for human input |
-| Red | Agent blocked / error |
-| Blue | Agent idle / research |
-| Charcoal | Task done, workspace archived |
-| Purple | Conductor (the orchestrating session) |
-
-## Spawn multiple agents in parallel
+Spawn a workspace that boots straight into Claude with `--command 'claude'`. Use
+`--cwd` so the agent starts in the repo, and `--focus false` so spawning doesn't steal
+your screen. `new-workspace` prints `OK workspace:N` on stdout — capture the ref:
 
 ```bash
-# Spawn agents for tasks that have no dependencies (can run simultaneously)
-spawn_task_agent() {
-  local task_num=$1
-  local task_name=$2
-  local color="${3:-Green}"
+spawn_agent() {                     # spawn_agent <task-num> <slug> [color]
+  local task_num="$1" slug="$2" color="${3:-Green}"
+  local out ws
+  out="$(CMUX_QUIET=1 cmux new-workspace \
+           --name "task-${task_num}-${slug}" \
+           --cwd "$(pwd)" \
+           --command 'claude' \
+           --focus false)"
+  ws="$(printf '%s' "$out" | grep -oE 'workspace:[0-9]+' | head -1)"
+  [ -n "$ws" ] || { echo "spawn failed: $out" >&2; return 1; }
 
-  WS=$(cmux --json new-workspace | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
-  cmux rename-workspace --workspace "$WS" "task-${task_num}-${task_name}"
-  cmux workspace-action --action set-color --color "$color" --workspace "$WS"
-
-  cmux send --workspace "$WS" "cd $(pwd) && claude"
-  cmux send-key --workspace "$WS" "enter"
-
-  # Poll for ready
-  for i in 1 2 3 4 5 6; do
-    sleep 2
-    cmux read-screen --workspace "$WS" --lines 5 | grep -qE "What do you want|❯" && break
-  done
-
-  cmux send --workspace "$WS" "/task-start ${task_num}"
-  sleep 0.3
-  cmux send-key --workspace "$WS" "enter"
-
-  # Flash + notify
-  cmux trigger-flash --workspace "$WS"
-  cmux notify --workspace "$WS" --title "Agent started" --body "Task #${task_num}: ${task_name}"
-
-  echo "$WS"
+  cmux workspace-action --action set-color --color "$color" --workspace "$ws"
+  echo "$ws"
 }
 
-# Launch independent tasks in parallel
-WS_50=$(spawn_task_agent 50 "self-test" "Green")
-WS_54=$(spawn_task_agent 54 "cmux-skill" "Blue")
+WS=$(spawn_agent 51 review-pack Green)
 ```
 
-## Monitor all running agents (the fleet)
+Wait for Claude to finish booting before sending a prompt — **poll, never blind-sleep**:
 
 ```bash
-# Check what every agent is doing right now
-# Read each workspace's screen tail
-for ws in workspace:2 workspace:3 workspace:4; do
-  echo "=== $ws ==="
-  cmux read-screen --workspace "$ws" --lines 5
-  echo ""
+for _ in 1 2 3 4 5 6 7 8; do
+  sleep 2
+  cmux read-screen --workspace "$WS" --lines 6 | grep -qE 'for shortcuts|Welcome|❯|>' && break
 done
 ```
 
-## Read agent state
+## 3. Send prompts to an agent
 
-An agent is in one of these states based on screen output:
-
-| Screen shows | State | Action |
-|---|---|---|
-| `✻ Working…` or `✶ Thinking…` + elapsed time | WORKING | Do nothing |
-| `Do you want to proceed?` + `1. Yes / 2. No` | BLOCKED — permission | Send `"1"` as text |
-| `Do you want to make this edit` + `2. Yes, allow all` | BLOCKED — edit | Send `"2"` |
-| Empty `❯` after final output | DONE | Read result, send next step |
-| Dimmed text in `❯`, no spinner | GHOST SUGGESTION | Send real text yourself |
-
-**CRITICAL — answer permission prompts with `send`, not `send-key`:**
-```bash
-# CORRECT — digits must be sent as text
-cmux send --workspace "$WS" "2"
-# WRONG — send-key rejects digits
-cmux send-key --workspace "$WS" "2"   # → "Unknown key" error
-```
-
-## Send a followup to a finished agent
+Claude Code needs the text delivered, **then** a separate Enter keypress to submit.
+`send` types text; `send-key enter` submits it:
 
 ```bash
-# Only send when agent is DONE (idle ❯, no spinner)
-cmux send --workspace "$WS" "the build is failing on line 42 of ayb-daemon.js — fix it"
-sleep 0.3
-cmux send-key --workspace "$WS" "enter"
+cmux send     --workspace "$WS" "/task-start 51"
+sleep 0.3                                   # let the TUI register the text
+cmux send-key --workspace "$WS" enter       # submit
 sleep 3
-cmux read-screen --workspace "$WS" --lines 10   # verify spinner started
+cmux read-screen --workspace "$WS" --lines 12   # confirm a spinner/response appeared
 ```
 
-## Notify human when review is ready
+Always `read-screen` after submitting to confirm the agent accepted the prompt — do not
+assume it landed.
+
+## 4. Read agent state — the classification table
+
+`cmux read-screen --workspace <ws> --lines <n>` returns the tail of the agent's screen.
+Classify what the agent is doing from that text:
+
+| Screen shows | State | Your action |
+|---|---|---|
+| `✻ Working…` / `✶ Thinking…` + elapsed timer | **WORKING** | Leave it alone |
+| `Do you want to proceed?` + `1. Yes  2. No` | **BLOCKED — permission** | Send the digit as text (§5) |
+| `Do you want to make this edit?` + `2. Yes, allow all` | **BLOCKED — edit approval** | Send `2` as text (§5) |
+| bare `❯` / `>` prompt after final output, no spinner | **DONE / IDLE** | Read result, send next step |
+| dimmed/greyed text sitting in the input line, no spinner | **GHOST SUGGESTION** | See the trap in §6 |
+| timer frozen, buffer not advancing | **STALE SURFACE** | Recover via §8 |
+
+Read a few lines (`--lines 6`) for a quick status poll; read more (`--lines 40`) or add
+`--scrollback` when you need the full picture of what an agent decided.
+
+## 5. Answer permission prompts — digits are TEXT, not keys
+
+When an agent stops on a `1. Yes / 2. No` menu, you answer by sending the **digit as
+text** with `send`, then Enter. Do **not** use `send-key` for digits — `send-key` is for
+named keys (enter, up, escape…) and rejects digits.
 
 ```bash
-cmux notify \
-  --title "Review ready: Task #51" \
-  --body "Open http://localhost:3847/task-51 in browser" \
-  --workspace "$WS"
+# CORRECT — the choice is text, submitted with a separate Enter:
+cmux send     --workspace "$WS" "2"
+sleep 0.3
+cmux send-key --workspace "$WS" enter
+
+# WRONG — send-key treats "2" as a key name and errors / misfires:
+cmux send-key --workspace "$WS" "2"     # ✗ do not do this
 ```
 
-Combined with `PushNotification` (Claude Code built-in) for when cmux is unavailable.
+Rule of thumb: **content** (prompts, menu choices, numbers) → `send`.
+**Control keys** (enter, escape, up/down, ctrl-c) → `send-key`.
 
-## Stale surfaces — recovery
+## 6. The ghost-suggestion trap ⚠️
 
-If `read-screen` returns a frozen buffer (clock stopped advancing):
+Claude Code shows a dimmed **ghost suggestion** (autocomplete-style greyed text) in the
+input line. It is **not** something the agent typed and **not** submitted — it is a
+placeholder hint.
 
-```bash
-cmux surface-health --workspace "$WS"   # look for in_window=false
-CUR=$(cmux current-workspace)
-cmux select-workspace --workspace "$WS"   # reattach
-# ... do work ...
-cmux select-workspace --workspace "$CUR"  # restore human's view
+The trap: if you `send-key enter` on a workspace showing only a ghost suggestion, you may
+submit that ghost text (or an empty line), firing an action you never intended — a wrong
+command, a blank prompt, or an accidental confirmation.
+
+**Guard against it:**
+- Never send a bare `enter` to "nudge" an agent. Enter is only ever the second half of
+  *your own* `send` → `send-key enter` pair.
+- Before submitting, `read-screen` and confirm the input line contains **your** text (full
+  brightness), not a dimmed ghost.
+- If you see only a ghost suggestion and want the agent to do something, type the real
+  instruction yourself with `send`, then submit.
+
+## 7. Fleet monitoring pattern — `/loop` + `read-screen`
+
+Don't babysit agents synchronously. Register the fleet, then let a recurring loop scan
+every workspace and surface only what needs you. Drive the cadence with Claude Code's
+`/loop`:
+
+```
+/loop 60s scan the cmux fleet: for each ay-framework agent workspace, read-screen and
+classify it (WORKING / BLOCKED / DONE / STALE). Answer any BLOCKED permission prompts per
+the cmux skill. Report only agents that changed state or need me. Stop when all are DONE.
 ```
 
-## Collect results from all agents
-
-When agents write to `.ay/tracking/HANDOFFS.md` per the agent protocol, the conductor just reads it:
+The scan the loop runs each tick:
 
 ```bash
-cat .ay/tracking/HANDOFFS.md   # all agent outputs in one place
+# Fleet = workspaces named "task-*". Discover them fresh each tick.
+for ws in $(CMUX_QUIET=1 cmux list-workspaces | grep -oE 'workspace:[0-9]+'); do
+  name=$(CMUX_QUIET=1 cmux list-workspaces | grep "$ws" | sed -E 's/^[* ]*workspace:[0-9]+  //')
+  case "$name" in task-*) ;; *) continue ;; esac
+
+  screen=$(cmux read-screen --workspace "$ws" --lines 8)
+  if printf '%s' "$screen" | grep -qE '1\. Yes|Do you want to (proceed|make this edit)'; then
+    echo "🔴 $ws ($name) BLOCKED — needs an answer"
+    # auto-approve safe prompts: cmux send --workspace "$ws" "2"; cmux send-key --workspace "$ws" enter
+  elif printf '%s' "$screen" | grep -qE '✻|✶|Working|Thinking'; then
+    echo "🟢 $ws ($name) working"
+  else
+    echo "⚪ $ws ($name) idle/done — collect result"
+  fi
+done
 ```
 
-Or read a specific agent's task output from `.ay/plans/task-N/`.
-
-## Cleanup finished workspaces
+Pair this with cmux desktop signals so blocked agents pull your attention:
 
 ```bash
+cmux trigger-flash --workspace "$WS"                              # flash the tab
+cmux notify --title "Agent blocked" --body "task-51 needs approval" --workspace "$WS"
+```
+
+## Coordinating the swarm (the conductor loop)
+
+The conductor is your main session. It:
+
+1. Reads `.ay/tracking/BOARD.md` for READY tasks whose blockers are all DONE.
+2. Spawns one agent per independent task (§2), color-coded and named `task-N-slug`.
+3. Runs the `/loop` fleet monitor (§7) to watch every agent at once.
+4. Answers permission prompts (§5) and heeds the ghost-suggestion trap (§6).
+5. Collects results — agents write to `.ay/tracking/HANDOFFS.md` per the agent protocol,
+   so the conductor just reads that one file:
+
+   ```bash
+   cat .ay/tracking/HANDOFFS.md      # every agent's output in one place
+   ```
+6. Dispatches dependent tasks once their blockers flip to DONE on the board.
+
+## 8. Recovery — stale surfaces
+
+If `read-screen` returns a frozen buffer (timer not advancing), the surface may be
+detached. Re-select it, then restore your own view:
+
+```bash
+cmux surface-health --workspace "$WS"       # inspect; look for a detached/false surface
+CUR=$(cmux current-workspace)               # remember where you are
+cmux select-workspace --workspace "$WS"     # reattach the stale one
+# ...it repaints; read-screen again...
+cmux select-workspace --workspace "$CUR"    # put the human's view back
+```
+
+## Cleanup
+
+```bash
+# Mark done and archive visually, or close entirely:
 cmux workspace-action --action set-color --color Charcoal --workspace "$WS"
 cmux workspace-action --action set-description --description "done: task-51 shipped" --workspace "$WS"
-# Or close entirely:
 cmux close-workspace --workspace "$WS"
 ```
 
-## The conductor pattern
+## Colour conventions for ay-framework agents
 
-The conductor is the main session running `/go`. It:
-1. Reads BOARD.md to find all READY tasks with no dependencies
-2. Spawns one agent per independent task via cmux
-3. Monitors the fleet periodically (read-screen on each workspace)
-4. Answers permission prompts when agents get blocked
-5. Collects results from HANDOFFS.md when agents finish
-6. Dispatches dependent tasks once their blockers are DONE
-7. Runs `/review-pack` and notifies the human when everything is ready
+| Colour | Meaning |
+|---|---|
+| Green | Agent working (IN PROGRESS) |
+| Amber | Agent waiting on a human answer |
+| Red | Agent blocked / errored |
+| Blue | Agent idle / researching |
+| Charcoal | Task done, workspace archived |
+| Purple | The conductor (orchestrating) session |
 
-This is how ay-framework becomes a real parallel swarm.
+## Command quick-reference (all verified)
+
+| Need | Command |
+|---|---|
+| Is cmux up? | `cmux ping` → `PONG` |
+| List workspaces | `cmux list-workspaces` |
+| Spawn agent | `cmux new-workspace --name <n> --cwd <dir> --command 'claude' --focus false` |
+| Type a prompt | `cmux send --workspace <ws> "<text>"` |
+| Submit it | `cmux send-key --workspace <ws> enter` |
+| Read agent screen | `cmux read-screen --workspace <ws> --lines <n>` |
+| Answer a menu | `cmux send --workspace <ws> "2"` then `send-key … enter` |
+| Colour a tab | `cmux workspace-action --action set-color --color <c> --workspace <ws>` |
+| Flash a tab | `cmux trigger-flash --workspace <ws>` |
+| Notify human | `cmux notify --title <t> --body <b> --workspace <ws>` |
+| Reattach stale | `cmux select-workspace --workspace <ws>` |
+| Close workspace | `cmux close-workspace --workspace <ws>` |
+
+This is how ay-framework becomes a real parallel swarm: one conductor, many Claude agents,
+coordinated through cmux and `.ay/tracking/`.

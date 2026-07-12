@@ -484,6 +484,30 @@ cmd_release() {
   bash "$script" "$@"
 }
 
+# ─── SERVER ─────────────────────────────────────────────────────────────────
+
+cmd_server() {
+  local server="$SCRIPT_DIR/ayf-server.py"
+  if [[ ! -f "$server" ]]; then
+    print_error "ayf-server.py not found at $server"
+    exit 1
+  fi
+
+  local py=""
+  if command -v python3 >/dev/null 2>&1; then
+    py="python3"
+  elif command -v python >/dev/null 2>&1; then
+    py="python"
+  else
+    print_error "python3 is required to run ayf-server. Install Python 3.7+ and retry."
+    exit 1
+  fi
+
+  # Run from the project root so .ay/reviews and .ay/retros resolve correctly.
+  # All args (e.g. --port, --reviews-dir) pass straight through.
+  exec "$py" "$server" "$@"
+}
+
 # ─── HELP ───────────────────────────────────────────────────────────────────
 
 cmd_help() {
@@ -500,6 +524,7 @@ cmd_help() {
   echo "    status                   Show framework status and pipeline"
   echo "    doctor                   Health check -- find missing components"
   echo "    upgrade                  Refresh modes + commands (delegates to install.js)"
+  echo "    server [--port N]        Start the HTTP feedback server (review packs <-> verdicts)"
   echo "    release <bump>           Cut a release: bump, changelog, smoke, tag, publish"
   echo "                             bump: patch | minor | major | x.y.z  [--dry-run]"
   echo "    version                  Show version"
@@ -536,6 +561,7 @@ main() {
     status)   cmd_status ;;
     doctor)   cmd_doctor ;;
     upgrade)  cmd_upgrade ;;
+    server)   cmd_server "$@" ;;
     release)  cmd_release "$@" ;;
     version)  echo "ayf $AYF_VERSION" ;;
     help|--help|-h) cmd_help ;;

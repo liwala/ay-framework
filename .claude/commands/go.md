@@ -17,6 +17,21 @@ allowed-tools:
 
 This is the core command. It runs the complete task lifecycle from picking a task to shipping it.
 
+## Context-Pressure Check (run at the start of every phase)
+
+Before beginning **each** phase below, check how full the context window is — long
+`/go` runs die when the window fills mid-build and unsaved reasoning is lost. The
+`context-pressure.sh` UserPromptSubmit hook surfaces this automatically each turn,
+but also self-check at phase boundaries:
+
+- **≥ 60% full** → finish the current phase, then `/compact` (or `/pause` if mid-BUILD)
+  before starting the next one. Summarize large tool results instead of keeping them
+  verbatim; delegate remaining big reads to a subagent (see Self-Inventory in CLAUDE.md).
+- **≥ 85% full** → stop now. `/pause` to snapshot state to `.ay/sessions/`, then
+  `/compact` or resume in a fresh session. Do not start a new phase at this level.
+
+This is advisory and never blocks — but ignoring a red alert risks losing work.
+
 ## Phase 0: BOARD CHECK (First Contact gate)
 
 Before observing or locking anything, decide whether this project has **any tasks

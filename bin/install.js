@@ -249,9 +249,22 @@ function install(targetRoot, runtime, installHooks) {
   if (copyFile(agentTpl, path.join(agentDir, "agents", "_template.md")))
     actions.push("Agent template");
 
-  const skillTpl = path.join(TEMPLATES_DIR, "skills", "_template", "SKILL.md");
-  if (copyFile(skillTpl, path.join(agentDir, "skills", "_template", "SKILL.md")))
-    actions.push("Skill template");
+  // Copy every skill pack (each is a folder with SKILL.md + optional assets),
+  // not just the template — e.g. browse, cmux. New skills are picked up
+  // automatically without editing the installer.
+  const skillsSrc = path.join(TEMPLATES_DIR, "skills");
+  if (fs.existsSync(skillsSrc)) {
+    let skillCount = 0;
+    for (const entry of fs.readdirSync(skillsSrc, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      copyDirRecursive(
+        path.join(skillsSrc, entry.name),
+        path.join(agentDir, "skills", entry.name)
+      );
+      skillCount++;
+    }
+    if (skillCount) actions.push(skillCount + " skill packs (browse, cmux, template, ...)");
+  }
 
   const taskTpl = path.join(TEMPLATES_DIR, "tasks", "_template.md");
   if (copyFile(taskTpl, path.join(ayDir, "tasks", "_template.md")))
@@ -330,8 +343,15 @@ function install(targetRoot, runtime, installHooks) {
       const preCmd = rtDir + "/hooks/pre-commit-check.sh";
       const sessCmd = rtDir + "/hooks/session-start.sh";
       let changed = false;
-      changed = addHookEntry(settings, "PreToolUse", "Bash", preCmd) || changed;
-      changed = addHookEntry(settings, "UserPromptSubmit", "", sessCmd) || changed;
+      // Pre-commit guard: Claude Code has no native "PreCommit" event, so git
+      // commits (which run through the Bash tool) are intercepted with a scoped
+      // PreToolUse matcher. Scope to `git commit` so the hook fires only on
+      // commits, not on every Bash call.
+      changed = addHookEntry(settings, "PreToolUse", "Bash(git commit*)", preCmd) || changed;
+      // Session-start hook: register under the real SessionStart event so it runs
+      // once when a session begins (its documented purpose), rather than on every
+      // prompt.
+      changed = addHookEntry(settings, "SessionStart", "", sessCmd) || changed;
       if (changed) {
         fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + "\n", "utf-8");
         actions.push("Registered hooks in " + rtDir + "/settings.json");

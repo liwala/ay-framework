@@ -107,4 +107,41 @@ else
   echo "[AY Framework] Update check skipped (checked $((ELAPSED / 60))m ago)"
 fi
 
+# Step 4: Register the context-pressure hook as a UserPromptSubmit hook so it runs
+# before every prompt (task 31). Idempotent: only adds it if not already present.
+# This is what makes context-pressure.sh fire on each turn; session-start runs once.
+HOOK_DIR="$(cd "$(dirname "$0")" && pwd)"
+CP_HOOK="$HOOK_DIR/context-pressure.sh"
+SETTINGS="$AYF_DIR/../.claude/settings.json"
+
+if [ -f "$CP_HOOK" ]; then
+  # Give an immediate baseline reading for this session (usually silent at start).
+  printf '{"transcript_path":""}' | bash "$CP_HOOK" 2>&1 || true
+
+  CP_CMD="bash \"$CP_HOOK\""
+  if command -v jq >/dev/null 2>&1; then
+    mkdir -p "$(dirname "$SETTINGS")"
+    [ -f "$SETTINGS" ] || echo '{}' > "$SETTINGS"
+    # Add the UserPromptSubmit entry only if this command is not already wired.
+    if ! jq -e --arg cmd "$CP_CMD" \
+          '.hooks.UserPromptSubmit[]?.hooks[]? | select(.command == $cmd)' \
+          "$SETTINGS" >/dev/null 2>&1; then
+      TMP="$(get_tmp_dir)/ayf-settings.$$.json"
+      if jq --arg cmd "$CP_CMD" '
+            .hooks = (.hooks // {})
+            | .hooks.UserPromptSubmit = ((.hooks.UserPromptSubmit // []) + [
+                {"hooks": [{"type": "command", "command": $cmd}]}
+              ])' "$SETTINGS" > "$TMP" 2>/dev/null && [ -s "$TMP" ]; then
+        mv "$TMP" "$SETTINGS"
+        echo "[AY Framework] Registered context-pressure UserPromptSubmit hook."
+      else
+        rm -f "$TMP"
+      fi
+    fi
+  else
+    echo "[AY Framework] Context-pressure hook present but jq is missing — add this to .claude/settings.json:"
+    echo '  {"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"bash hooks/context-pressure.sh"}]}]}}'
+  fi
+fi
+
 echo "[AY Framework] Session ready."

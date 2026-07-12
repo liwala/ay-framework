@@ -3,7 +3,7 @@
 # Verifies that a lock file exists for the active task before allowing commits,
 # that the lock is owned by the current session, and that only one commit runs
 # at a time (atomic acquisition).
-# Outputs JSON: hookSpecificOutput.permissionDecision (allow/deny) — Claude Code v2.1+ format
+# Outputs JSON: {"decision":"allow"} or {"decision":"deny","message":"..."}
 # Works on Mac, Linux, Windows (Git Bash).
 
 set -euo pipefail
@@ -40,7 +40,7 @@ AYF_DIR=$(find_ay_dir 2>/dev/null || echo "")
 
 # If framework not installed, allow (don't block non-framework projects)
 if [ -z "$AYF_DIR" ]; then
-  echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}'
+  echo '{"decision":"allow"}'
   exit 0
 fi
 
@@ -54,7 +54,7 @@ fi
 
 # If no locks directory exists, allow (framework installed but no task system active)
 if [ ! -d "$LOCK_DIR" ]; then
-  echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}'
+  echo '{"decision":"allow"}'
   exit 0
 fi
 
@@ -72,12 +72,12 @@ for lockfile in "$LOCK_DIR"/*.lock; do
 done
 
 if [ "$LOCK_COUNT" -eq 0 ]; then
-  echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"No active task lock found. Claim a task before committing: create a lock file in .ay/tracking/locks/{task-name}.lock"}}'
+  echo '{"decision":"deny","message":"No active task lock found. Claim a task before committing: create a lock file in .ay/tracking/locks/{task-name}.lock"}'
   exit 0
 fi
 
 if [ "$LOCK_COUNT" -gt 1 ]; then
-  echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Multiple task locks found. Only one task should be active at a time. Clean up .ay/tracking/locks/ first."}}'
+  echo '{"decision":"deny","message":"Multiple task locks found. Only one task should be active at a time. Clean up .ay/tracking/locks/ first."}'
   exit 0
 fi
 
@@ -181,4 +181,4 @@ scope_fence() {
 
 # Exactly one lock file exists -- run the scope fence (warn-only), then allow.
 scope_fence || true
-echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}'
+echo '{"decision":"allow"}'

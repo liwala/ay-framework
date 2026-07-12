@@ -1,0 +1,24 @@
+// BOARD.jsonl -- append-only event log. Machine-readable source of truth for task status.
+//
+// One JSON object per line. This is the queryable companion to BOARD.md: BOARD.md is the
+// human-facing table, BOARD.jsonl is the durable event stream. Append a line on every task
+// status change; never edit or delete existing lines (append-only = merge-friendly, audit-safe).
+//
+// Consumers MUST ignore lines that do not start with '{' (these '//' header lines). Example:
+//   grep '^{' .ay/tracking/BOARD.jsonl | jq -s 'group_by(.task_id) | map(last)'
+//
+// Event schema:
+//   {
+//     "ts":       string   ISO-8601 UTC, e.g. "2026-07-12T14:10:01Z"          (required)
+//     "task_id":  string   task number as a string, e.g. "64"                 (required)
+//     "title":    string   task title                                         (optional)
+//     "agent":    string   agent name that produced the event                 (optional)
+//     "status":   string   one of: "ready" | "in_progress" | "done" | "blocked"  (required)
+//     "commit":   string   short git SHA -- present when status = "done"       (optional)
+//     "blocker":  string   reason -- present when status = "blocked"           (optional)
+//   }
+//
+// Append convention (bash one-liner):
+//   echo '{"ts":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'","task_id":"64","title":"...","agent":"core-platform","status":"done","commit":"abc1234"}' >> .ay/tracking/BOARD.jsonl
+//
+// The current status of a task is the status of its most recent line.

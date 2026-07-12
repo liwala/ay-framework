@@ -231,6 +231,19 @@ function install(targetRoot, runtime, installHooks) {
     actions.push("Tracking layer (BOARD, HANDOFFS, locks, ...)");
   }
 
+  // 5b. Ensure the BOARD.jsonl event log exists (append-only, machine-readable
+  //     source of truth for task status). Normally provided by the tracking
+  //     templates above; this is a fallback if that template is missing.
+  const boardJsonl = path.join(ayDir, "tracking", "BOARD.jsonl");
+  if (!fileExists(boardJsonl)) {
+    const header =
+      "// BOARD.jsonl -- append-only event log (machine-readable source of truth for task status).\n" +
+      "// One JSON object per line; consumers must ignore lines not starting with '{'.\n" +
+      "// Schema: {ts:ISO-8601, task_id:string, title?:string, agent?:string, status:'ready|in_progress|done|blocked', commit?:string, blocker?:string}\n";
+    fs.writeFileSync(boardJsonl, header, "utf-8");
+    actions.push("BOARD.jsonl event log");
+  }
+
   // 6. Copy templates
   const agentTpl = path.join(TEMPLATES_DIR, "agents", "_template.md");
   if (copyFile(agentTpl, path.join(agentDir, "agents", "_template.md")))

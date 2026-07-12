@@ -39,7 +39,17 @@ Edit `.ay/tracking/BOARD.md`:
 - Change task {N} status from IN PROGRESS to DONE.
 - Add completion timestamp.
 
-## Step 4: Cascade Unblocks
+## Step 4: Append Event to BOARD.jsonl
+
+Append a `done` event to the machine-readable event log at `.ay/tracking/BOARD.jsonl` (the append-only source of truth for task status). One JSON object per line; never edit existing lines.
+
+```bash
+echo '{"ts":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'","task_id":"{N}","title":"{title}","agent":"{agent-name}","status":"done","commit":"'"$(git rev-parse --short HEAD)"'"}' >> .ay/tracking/BOARD.jsonl
+```
+
+Schema: `{ts: ISO-8601, task_id: string, title: string, agent: string, status: 'ready|in_progress|done|blocked', commit?: string, blocker?: string}`. If the commit SHA is not applicable, omit the `commit` field.
+
+## Step 5: Cascade Unblocks
 
 Scan `.ay/tracking/BOARD.md` for tasks with status BLOCKED that list task {N} as a dependency.
 

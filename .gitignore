@@ -12,3 +12,4 @@ nul
 # ay-framework
 .ay/locks/
 .ay/sessions/
+bin/__pycache__/

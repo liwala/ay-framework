@@ -153,49 +153,151 @@ cmd_add_skill() {
   print_info "Add domain knowledge, API references, and patterns to the SKILL.md file."
 }
 
-# ─── ADD TASK ───────────────────────────────────────────────────────────────
+# ─── ADD TASK (interactive wizard) ───────────────────────────────────────────
+# Prompts for title, agent, blocked-by IDs, and scope dirs; scaffolds a task
+# file from templates/tasks/_template.md with the number auto-incremented from
+# the existing .ay/tasks/NN-*.md files; and appends a BOARD.md row to the last
+# pipeline table (READY when nothing blocks it, BACKLOG when blocked-by is set).
+# An optional title argument pre-fills the first prompt. Answers are read from
+# stdin, so the wizard can be driven interactively or by piped input.
+
+# Insert a table row after the last row of the last markdown pipeline table
+# (a table whose header row contains the Title and Status columns). Falls back
+# to appending at EOF when no such table is found.
+board_append_row() {
+  local board="$1" row="$2"
+  local tmp="${board}.ayf.$$"
+  awk -v row="$row" '
+    { lines[NR]=$0 }
+    END {
+      last_end=0; i=1
+      while (i<=NR) {
+        if (lines[i] ~ /^\|/ && lines[i] ~ /Title/ && lines[i] ~ /Status/) {
+          j=i+1
+          if (j<=NR && lines[j] ~ /^\|/) {          # separator row present
+            end=j; k=j+1
+            while (k<=NR && lines[k] ~ /^\|/) { end=k; k++ }
+            last_end=end; i=k; continue
+          }
+        }
+        i++
+      }
+      for (n=1; n<=NR; n++) {
+        print lines[n]
+        if (n==last_end) print row
+      }
+      if (last_end==0) print row
+    }
+  ' "$board" > "$tmp" && mv "$tmp" "$board"
+}
 
 cmd_add_task() {
-  local number="${1:-}"
-  local title="${2:-}"
-
-  if [[ -z "$number" || -z "$title" ]]; then
-    print_error "Usage: ayf add task <number> <title>"
-    echo "  Example: ayf add task 01 'Foundation and Monorepo Setup'"
-    exit 1
-  fi
-
   local tpl="$TEMPLATES_DIR/tasks/_template.md"
   if [[ ! -f "$tpl" ]]; then
     print_error "Task template missing: $tpl"
     exit 1
   fi
 
-  # Zero-pad the number
-  local padded
-  padded=$(printf "%02d" "$number")
-  local slug
-  slug=$(echo "$title" | tr '[:upper:]' '[:lower:]' | tr ' ' '-' | tr -cd 'a-z0-9-')
-  mkdir -p "$PROJECT_DIR/.ay/tasks"
-  local task_file="$PROJECT_DIR/.ay/tasks/${padded}-${slug}.md"
-
-  if [[ -f "$task_file" ]]; then
-    print_warn "Task file already exists: $task_file"
-    exit 1
-  fi
-
-  sed -e "s/{{TASK_NUMBER}}/$padded/g" \
-      -e "s/{{TASK_TITLE}}/$title/g" \
-      "$tpl" > "$task_file"
-
-  # Add to BOARD.md if it exists
+  local tasks_dir="$PROJECT_DIR/.ay/tasks"
   local board="$PROJECT_DIR/.ay/tracking/BOARD.md"
-  if [[ -f "$board" ]]; then
-    echo "| $padded | $title | - | BACKLOG | - |" >> "$board"
-    print_info "Added to BOARD.md"
+  mkdir -p "$tasks_dir"
+
+  print_header
+  echo -e "  ${BOLD}New task wizard${NC}"
+  echo "  ────────────────────────────"
+
+  # Title (an argument pre-fills it and skips the prompt).
+  local title="${1:-}"
+  while [[ -z "${title// }" ]]; do
+    read -r -p "  Task title: " title || { print_error "No title provided."; exit 1; }
+  done
+
+  local agent blocked scope
+  read -r -p "  Agent [-]: " agent || true
+  [[ -z "${agent// }" ]] && agent="-"
+  read -r -p "  Blocked by (task IDs, space/comma separated) [none]: " blocked || true
+  read -r -p "  Scope directories (space/comma separated) [none]: " scope || true
+
+  # Auto-increment the task number from existing NN-*.md files.
+  local max=0 f base n
+  for f in "$tasks_dir"/*.md; do
+    [[ -e "$f" ]] || continue
+    base="$(basename "$f")"
+    [[ "$base" == "_template.md" ]] && continue
+    n="${base%%-*}"
+    if [[ "$n" =~ ^[0-9]+$ ]]; then
+      n=$((10#$n))
+      (( n > max )) && max=$n
+    fi
+  done
+  local padded; padded="$(printf '%02d' "$((max + 1))")"
+
+  # Slug from title: lowercase, non-alphanumerics -> single dash, trimmed.
+  local slug
+  slug="$(printf '%s' "$title" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-')"
+  slug="${slug#-}"; slug="${slug%-}"
+  [[ -z "$slug" ]] && slug="task"
+
+  local task_file="$tasks_dir/${padded}-${slug}.md"
+  [[ -e "$task_file" ]] && task_file="$tasks_dir/${padded}-${slug}-${padded}.md"
+
+  # Normalise list inputs (commas -> spaces).
+  local blocked_ids scope_dirs
+  blocked_ids="$(printf '%s' "$blocked" | tr ',' ' ')"
+  scope_dirs="$(printf '%s' "$scope" | tr ',' ' ')"
+
+  # Build the Dependencies + Files-to-Create blocks and derive the board status.
+  local deps_block files_block status blocked_col id d
+  if [[ -n "${blocked_ids// }" ]]; then
+    deps_block=""
+    for id in $blocked_ids; do deps_block+="- [ ] \`tasks/${id}.md\`"$'\n'; done
+    deps_block="${deps_block%$'\n'}"
+    status="BACKLOG"
+    blocked_col="$(printf '%s' "$blocked_ids" | xargs | tr ' ' ',')"
+  else
+    deps_block="- none"
+    status="READY"
+    blocked_col="-"
   fi
 
-  print_success "Task created: .ay/tasks/${padded}-${slug}.md"
+  if [[ -n "${scope_dirs// }" ]]; then
+    files_block=""
+    for d in $scope_dirs; do files_block+="- \`${d}\`"$'\n'; done
+    files_block="${files_block%$'\n'}"
+  else
+    files_block="- (define the files this task will create)"
+  fi
+
+  # Fill the template: substitute the title, swap the Dependencies and
+  # Files-to-Create bullet blocks, and keep every section heading intact.
+  # Done in pure bash (not awk) so multi-line blocks are portable -- BWK awk on
+  # macOS rejects newlines passed through -v.
+  local dep_done=0 file_done=0 line
+  {
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      line="${line//\{\{TASK_TITLE\}\}/$title}"
+      if [[ "$line" == *'{{dependency-'* ]]; then
+        (( dep_done )) || { printf '%s\n' "$deps_block"; dep_done=1; }
+        continue
+      fi
+      if [[ "$line" == '- `'* && "$line" == *'{{module}}'* ]]; then
+        (( file_done )) || { printf '%s\n' "$files_block"; file_done=1; }
+        continue
+      fi
+      printf '%s\n' "$line"
+    done < "$tpl"
+  } > "$task_file"
+
+  # Append the row to BOARD.md.
+  if [[ -f "$board" ]]; then
+    board_append_row "$board" "| $padded | $title | $agent | $status | $blocked_col |"
+    print_success "BOARD.md updated (status $status)"
+  else
+    print_warn "No BOARD.md found -- created the task file only."
+  fi
+
+  print_success "Task created: .ay/tasks/$(basename "$task_file")"
+  print_info "Number $padded auto-assigned; agent '$agent'; status $status."
 }
 
 # ─── STATUS ─────────────────────────────────────────────────────────────────
@@ -343,7 +445,7 @@ cmd_doctor() {
   if [[ "$task_count" -gt 0 ]]; then
     print_success "$task_count task(s) defined"
   else
-    print_warn "No tasks defined -- run 'ayf add task <number> <title>'"
+    print_warn "No tasks defined -- run 'ayf add task'"
   fi
 
   echo ""
@@ -394,7 +496,7 @@ cmd_help() {
   echo "    scan                     Scan project: stack, tools, config, suggestions"
   echo "    add agent <name> <scope> Add a new agent definition"
   echo "    add skill <name>         Add a new skill pack"
-  echo "    add task <num> <title>   Add a new task file"
+  echo "    add task [title]         Interactive wizard: scaffold a task + BOARD row"
   echo "    status                   Show framework status and pipeline"
   echo "    doctor                   Health check -- find missing components"
   echo "    upgrade                  Refresh modes + commands (delegates to install.js)"
@@ -407,7 +509,7 @@ cmd_help() {
   echo "    cd my-project && ayf init --local --yes"
   echo "    ayf add agent api-builder packages/api/"
   echo "    ayf add skill nextjs-patterns"
-  echo "    ayf add task 01 'Foundation and Setup'"
+  echo "    ayf add task 'Foundation and Setup'"
   echo "    ayf status"
   echo ""
 }

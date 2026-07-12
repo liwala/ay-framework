@@ -213,6 +213,58 @@ fi
 rm -rf "$CP_TMP" "$CP_TMP2"
 
 echo ""
+echo "Ghost-op scan (task 88):"
+GS="$FRAMEWORK_DIR/bin/ayf-ghost-scan"
+if [[ -x "$GS" ]]; then
+  echo "  PASS  bin/ayf-ghost-scan is executable"; PASS=$((PASS+1))
+else
+  echo "  FAIL  bin/ayf-ghost-scan missing or not executable"; FAIL=$((FAIL+1))
+fi
+
+GS_TMP="$(mktemp -d)"
+printf 'step 1: build\nstep 2: git push origin main\n' > "$GS_TMP/bad-push.md"
+printf 'git merge feature\ngh pr create --fill\ngh pr merge 3\nnpm publish\n' > "$GS_TMP/bad-many.md"
+printf 'git commit -m "ready to push and merge"\nWe pushed and merged already.\ngit add bin/x\n' > "$GS_TMP/clean.md"
+
+# Each ghost op is detected (exit 1)
+if "$GS" "$GS_TMP/bad-push.md" >/dev/null 2>&1; then
+  echo "  FAIL  did not flag 'git push'"; FAIL=$((FAIL+1))
+else
+  echo "  PASS  flags 'git push' (exit 1)"; PASS=$((PASS+1))
+fi
+
+# All four op families flagged in one file
+GS_HITS="$("$GS" "$GS_TMP/bad-many.md" 2>/dev/null | wc -l | tr -d ' ' || true)"
+if [[ "$GS_HITS" -eq 4 ]]; then
+  echo "  PASS  flags git merge + gh pr create/merge + npm publish (4 offenders)"; PASS=$((PASS+1))
+else
+  echo "  FAIL  expected 4 offenders, got $GS_HITS"; FAIL=$((FAIL+1))
+fi
+
+# Quoted mentions + past-tense words do NOT false-positive (exit 0)
+if "$GS" "$GS_TMP/clean.md" >/dev/null 2>&1; then
+  echo "  PASS  no false-positive on quoted/past-tense mentions"; PASS=$((PASS+1))
+else
+  echo "  FAIL  false-positive on a clean plan"; FAIL=$((FAIL+1))
+fi
+
+# stdin mode works
+if printf 'git push\n' | "$GS" - >/dev/null 2>&1; then
+  echo "  FAIL  stdin mode did not flag 'git push'"; FAIL=$((FAIL+1))
+else
+  echo "  PASS  stdin mode flags ghost op"; PASS=$((PASS+1))
+fi
+rm -rf "$GS_TMP"
+
+# Both go.md copies invoke the gate
+if grep -q "ayf-ghost-scan" "$FRAMEWORK_DIR/.claude/commands/go.md" \
+   && grep -q "ayf-ghost-scan" "$FRAMEWORK_DIR/templates/commands/go.md"; then
+  echo "  PASS  /go Phase 4 wired in both .claude and templates go.md"; PASS=$((PASS+1))
+else
+  echo "  FAIL  ghost-scan not wired into both go.md copies"; FAIL=$((FAIL+1))
+fi
+
+echo ""
 echo "======================================"
 echo "Results: $PASS passed, $FAIL failed, $WARN warnings"
 if [[ "$FAIL" -eq 0 ]]; then

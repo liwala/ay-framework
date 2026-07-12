@@ -51,6 +51,31 @@ cmux rename-workspace --workspace "$WS" "task-{N}-{short-title}"
 cmux workspace-action --action set-color --color Green --workspace "$WS"
 ```
 
+## Step 3.5: Record the dispatch in the fleet manifest
+
+Before launching the agent, append a dispatch entry to `.ay/fleet/manifest.yaml`
+so the fleet operator (`/monitor`) knows which surface owns which task and when it
+was assigned. Create the directory if it does not exist yet.
+
+```bash
+mkdir -p .ay/fleet
+MANIFEST=.ay/fleet/manifest.yaml
+# Ensure a top-level dispatches: list exists, then append this record.
+grep -qE '^dispatches:' "$MANIFEST" 2>/dev/null || printf '\ndispatches:\n' >> "$MANIFEST"
+cat >> "$MANIFEST" <<EOF
+  - surface_id: task-{N}-{short-title}
+    task_id: {N}
+    assigned_at: $(date -u +%Y-%m-%dT%H:%M:%SZ)
+    workspace: $WS
+EOF
+```
+
+Each entry has exactly these fields:
+- `surface_id` — the surface name (the renamed workspace, e.g. `task-52-ayf-server`).
+- `task_id` — the BOARD.md task number this dispatch owns.
+- `assigned_at` — UTC ISO-8601 timestamp of the dispatch.
+- `workspace` — the cmux workspace ref the agent runs in.
+
 ## Step 4: Launch Claude and dispatch
 
 ```bash

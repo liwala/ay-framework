@@ -144,6 +144,22 @@ Run the 8-dimension plan quality check (same as `/verify-plan`):
 
 If any dimension FAILS, fix the plan before proceeding. Re-verify after fixes.
 
+### Ghost-op scan (human-only operations)
+
+Run the executable gate over the plan folder. It rejects any plan step or command
+containing a human-only operation -- `git push`, `git merge`, `gh pr create`/`merge`,
+or `npm`/`yarn`/`pnpm publish`:
+
+```bash
+bin/ayf-ghost-scan .ay/plans/<task>/     # exit 1 + file:line offenders if a ghost op is present
+```
+
+On a non-zero exit it prints `GHOST-OP DETECTED` and each offending `file:line`.
+Strip the offending step(s) from the plan and re-verify. Agents commit only -- they
+never push, merge, open/merge PRs, or publish; the human manages those. (The same
+ops are blocked at runtime by the operator-guardrails hook, task 80 -- this is the
+earlier, plan-time gate.)
+
 ## Phase 5: HUMAN APPROVAL GATE
 
 Present the plan to the human with:

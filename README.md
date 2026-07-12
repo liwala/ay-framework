@@ -18,7 +18,7 @@
 <p align="center">
   <a href="#install"><img src="https://img.shields.io/badge/npx-ay--framework-7c3aed?style=for-the-badge&logo=npm&logoColor=white" alt="Install"/></a>
   <a href="#the-go-cycle"><img src="https://img.shields.io/badge//%2Fgo-autonomous_cycle-06b6d4?style=for-the-badge" alt="/go"/></a>
-  <a href="#modes"><img src="https://img.shields.io/badge/6_modes-26_commands-7c3aed?style=for-the-badge" alt="Modes"/></a>
+  <a href="#modes"><img src="https://img.shields.io/badge/6_modes-27_commands-7c3aed?style=for-the-badge" alt="Modes"/></a>
   <a href="#install"><img src="https://img.shields.io/badge/6_runtimes-Claude%20%7C%20Cursor%20%7C%20Windsurf%20%7C%20Codex%20%7C%20Trae%20%7C%20Kiro-06b6d4?style=for-the-badge" alt="Runtimes"/></a>
 </p>
 
@@ -86,7 +86,7 @@ cd ~/.claude/skills/ay-framework && ./setup
 
 1. Interactive prompt: **global** (`~/.claude`) or **local** (`./.claude`)
 2. If `CLAUDE.md` exists: **injects** AY Framework section (never overwrites your config)
-3. Installs 6 modes, 26 commands, tracking layer, templates, hooks
+3. Installs 6 modes, 27 commands, tracking layer, templates, hooks
 4. Creates `.ay/` directory for framework operational state
 
 **After install**, open Claude Code and say:
@@ -197,6 +197,7 @@ ayf add agent web-builder apps/web/
 | **`/go`** | **Full autonomous cycle** -- the main one |
 | `/goal <objective>` | Sustained all-day work: decompose one objective into tasks, work them back-to-back |
 | `/plan N` | Plan task N with full research |
+| `/plan-review N` | Compound plan review: CEO-scope > design sanity > engineering, one human gate |
 | `/task-start N` | Start building task N |
 | `/task-done N` | Mark task N complete |
 | `/task-status` | Show all tasks with progress |
@@ -221,7 +222,7 @@ ayf add agent web-builder apps/web/
 | `/ayf-lint` | Warn when `CLAUDE.md` exceeds its size budget |
 | `/context-router` | Detect session signals and surface the right command |
 
-**26 commands that cover what others need 66+ for.** Each command is a compound workflow, not a single action.
+**27 commands that cover what others need 66+ for.** Each command is a compound workflow, not a single action.
 
 ### Tracking
 
@@ -322,7 +323,7 @@ your-project/
     CLAUDE-SHIP.md
     CLAUDE-RETRO.md
     agents/                    #   Agent definitions
-    commands/                  #   26 slash commands
+    commands/                  #   27 slash commands
     skills/                    #   Domain knowledge packs
     hooks/                     #   Optimization hooks
 ```
@@ -430,7 +431,7 @@ Both tools are complementary. You can use gstack's `/review` and `/qa` alongside
 
 ### Structured Build Lifecycle vs Command Library
 
-GSD gives you 66 individual commands (`/gsd-add-tests`, `/gsd-refactor`, `/gsd-debug`, etc.). Each runs independently. AY Framework gives you **one cycle** (`/go`) that chains planning, building, reviewing, testing, and learning into a single autonomous loop. The 26 commands exist to control that cycle, not to be used in isolation.
+GSD gives you 66 individual commands (`/gsd-add-tests`, `/gsd-refactor`, `/gsd-debug`, etc.). Each runs independently. AY Framework gives you **one cycle** (`/go`) that chains planning, building, reviewing, testing, and learning into a single autonomous loop. The 27 commands exist to control that cycle, not to be used in isolation.
 
 ### Multi-Agent Architecture vs Single-Agent Commands
 
@@ -456,7 +457,7 @@ GSD has no retro system. AY Framework's **RETRO mode** computes metrics from git
 
 | Feature | GSD | ay-framework |
 |:--------|:----|:-------------|
-| Commands | 66 individual commands | 26 compound commands (each replaces 3-5) |
+| Commands | 66 individual commands | 27 compound commands (each replaces 3-5) |
 | Architecture | Flat command library | 7-layer swarm (router > mode > agent > task > skill > tracking > state) |
 | Agent model | Single agent | Multi-agent with scoped ownership |
 | Task management | None | Dependency graph + pipeline board |

@@ -1,8 +1,9 @@
 ---
 name: ayf:ayf-brain
 description: |
-  Search the project's accumulated knowledge (learnings, decisions, handoffs)
-  with SQLite full-text search and return the top 5 most relevant entries.
+  Search the project's accumulated knowledge (decisions, handoffs, agent log,
+  learnings) with SQLite FTS5 and return the top ranked entries with file+line
+  context. Falls back to grep automatically when sqlite3/FTS5 is unavailable.
 allowed-tools:
   - Bash
   - Read
@@ -11,43 +12,49 @@ allowed-tools:
 
 # /ayf-brain -- Knowledge Search
 
-Learnings, decisions, and handoffs pile up in `.ay/` but nothing searches them, so
-agents keep re-learning the same lessons. `/ayf-brain <query>` builds a throwaway
-SQLite FTS5 index from those files at query time and returns the top 5 relevant
-entries, ranked by bm25.
+Decisions, handoffs, and the agent log pile up in `.ay/` but nothing searches
+them, so agents keep re-learning the same lessons. `/ayf-brain <query>` builds a
+throwaway SQLite FTS5 index from those files at query time and returns the top 5
+relevant entries, ranked by bm25, each with its `file:line` location.
+
+If the Python `sqlite3` module or its FTS5 extension is unavailable, the command
+**automatically falls back to a grep-style line scan** over the same files — no
+manual step needed.
 
 ## Input
 
 The human provides a free-text query:
 
-- `/ayf-brain webhook signature validation`
-- `/ayf-brain lock path`
+- `/ayf-brain atomic lock`
+- `/ayf-brain handoff schema validation`
 - `/ayf-brain "redis connection leak"`
 
 If no query is given, ask: "What do you want to search the project brain for?"
 
 ## Sources indexed
 
-| Source     | File                            | Unit indexed                          |
-|------------|---------------------------------|---------------------------------------|
-| `learning` | `.ay/learnings.jsonl`           | one JSON line (topic + insight + tags)|
-| `decision` | `.ay/tracking/DECISIONS.md`     | one section per `#`..`######` heading |
-| `handoff`  | `.ay/tracking/HANDOFFS.md`      | one block per `---` separator         |
+| Source       | File                          | Unit indexed                              |
+|--------------|-------------------------------|-------------------------------------------|
+| `decision`   | `.ay/tracking/DECISIONS.md`   | one section per `#`..`######` heading     |
+| `handoff`    | `.ay/tracking/HANDOFFS.md`    | one block per `---` separator or heading  |
+| `agents-log` | `.ay/tracking/AGENTS-LOG.md`  | one block per `##` heading or `[timestamp]`|
+| `learning`   | `.ay/learnings.jsonl`         | one JSON line (topic + insight + tags)    |
 
 Missing files are skipped silently -- a project with only handoffs still works.
+Every indexed unit tracks its starting line number so results point at
+`file:line`.
 
 ## Run
 
-Run the query through the embedded engine. Pass the human's query words after the
-`-` (they become the search terms); the script locates `.ay/` by walking up from the
-current directory, so it works from anywhere in the repo.
+Pass the human's query words as arguments after `python3 -` (they become the
+search terms). The script locates `.ay/` by walking up from the current
+directory, so it works from anywhere in the repo.
 
 ```bash
 python3 - <QUERY WORDS HERE> <<'AYF_BRAIN_PY'
 import json
 import os
 import re
-import sqlite3
 import sys
 
 
@@ -62,12 +69,52 @@ def find_ay(start="."):
         d = parent
 
 
+def chunk_file(path, source, boundary_re):
+    """Yield (source, path, start_line, ref, body) blocks, tracking line numbers.
+
+    A new block starts at each line matching boundary_re. The ref label is the
+    boundary line (cleaned), or the block's first non-empty line when the
+    boundary was a bare separator.
+    """
+    rows = []
+    if not os.path.exists(path):
+        return rows
+    with open(path, encoding="utf-8") as fh:
+        lines = fh.readlines()
+    blocks = []  # [start_line, header_or_None, [body_lines]]
+    cur = None
+    for i, raw in enumerate(lines, 1):
+        if re.match(boundary_re, raw):
+            if cur:
+                blocks.append(cur)
+            cur = [i, raw.rstrip("\n"), []]
+        else:
+            if cur is None:
+                cur = [i, None, []]
+            cur[2].append(raw.rstrip("\n"))
+    if cur:
+        blocks.append(cur)
+    for start_line, header, body_lines in blocks:
+        body = "\n".join(body_lines).strip()
+        ref = re.sub(r"^[#\s>\-]+", "", header).strip() if header else ""
+        if not ref:
+            for ln in body_lines:
+                if ln.strip():
+                    ref = ln.strip()
+                    break
+        ref = (ref or source)[:80]
+        full = ((header or "") + "\n" + body).strip()
+        if full:
+            rows.append((source, path, start_line, ref, full))
+    return rows
+
+
 def load_learnings(path):
     rows = []
     if not os.path.exists(path):
         return rows
     with open(path, encoding="utf-8") as fh:
-        for line in fh:
+        for n, line in enumerate(fh, 1):
             line = line.strip()
             if not line:
                 continue
@@ -77,47 +124,60 @@ def load_learnings(path):
                 continue
             topic = str(obj.get("topic", "")).strip()
             ts = str(obj.get("timestamp", "")).strip()
-            ref = " · ".join(p for p in (ts, topic) if p) or "learning"
+            ref = " / ".join(p for p in (ts, topic) if p) or "learning"
             tags = obj.get("tags", [])
             tags = " ".join(map(str, tags)) if isinstance(tags, list) else str(tags)
             body = " ".join(str(obj.get(k, "")) for k in ("topic", "insight", "source"))
-            rows.append(("learning", ref, (body + " " + tags).strip()))
+            rows.append(("learning", path, n, ref[:80], (body + " " + tags).strip()))
     return rows
 
 
-def split_sections(path, source, pattern):
-    """Split a markdown file into (source, ref, body) rows on a heading/separator regex."""
+def gather(ay):
+    tracking = os.path.join(ay, "tracking")
     rows = []
-    if not os.path.exists(path):
-        return rows
-    text = open(path, encoding="utf-8").read()
-    chunks = re.split(pattern, text, flags=re.MULTILINE)
-    # re.split with a capturing group yields: [pre, cap1, body1, cap2, body2, ...]
-    if len(chunks) == 1:
-        return rows
-    it = iter(chunks[1:])
-    for ref_line, body in zip(it, it):
-        body = body.strip()
-        ref = re.sub(r"^[#\s>-]+", "", ref_line).strip()
-        if not ref:
-            # Separator-delimited block (e.g. handoffs): use its first real line.
-            for ln in body.splitlines():
-                if ln.strip():
-                    ref = ln.strip()
-                    break
-        ref = ref or source
-        if not body:
-            continue
-        rows.append((source, ref[:80], (ref + " " + body).strip()))
+    rows += chunk_file(os.path.join(tracking, "DECISIONS.md"), "decision", r"^#{1,6}\s")
+    rows += chunk_file(os.path.join(tracking, "HANDOFFS.md"), "handoff", r"^(-{3,}\s*$|#{1,6}\s)")
+    rows += chunk_file(os.path.join(tracking, "AGENTS-LOG.md"), "agents-log", r"^(#{1,6}\s|\[)")
+    rows += load_learnings(os.path.join(ay, "learnings.jsonl"))
     return rows
 
 
-def build_query(raw):
-    """Turn free text into a forgiving FTS5 MATCH expression (OR of quoted terms)."""
+def build_match(raw):
     terms = re.findall(r"[A-Za-z0-9_]+", raw)
     if not terms:
-        return None
-    return " OR ".join('"%s"' % t for t in terms)
+        return None, []
+    return " OR ".join('"%s"' % t for t in terms), terms
+
+
+def rel(ay, path):
+    try:
+        return os.path.relpath(path, os.path.dirname(ay))
+    except ValueError:
+        return path
+
+
+def grep_fallback(ay, terms, query):
+    """Automatic fallback when sqlite3/FTS5 is unavailable: scan files for terms."""
+    print(f'🧠 ayf-brain (grep fallback — sqlite3/FTS5 unavailable): "{query}"\n')
+    tracking = os.path.join(ay, "tracking")
+    files = [os.path.join(tracking, f) for f in
+             ("DECISIONS.md", "HANDOFFS.md", "AGENTS-LOG.md")]
+    pat = re.compile("|".join(re.escape(t) for t in terms), re.IGNORECASE)
+    hits = 0
+    for path in files:
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding="utf-8") as fh:
+            for n, line in enumerate(fh, 1):
+                if pat.search(line):
+                    print(f"{rel(ay, path)}:{n}: {line.strip()[:160]}")
+                    hits += 1
+                    if hits >= 20:
+                        print("\n… (truncated at 20 hits — narrow the query)")
+                        return 0
+    if not hits:
+        print(f'no matches for "{query}"')
+    return 0
 
 
 def main(argv):
@@ -131,46 +191,54 @@ def main(argv):
         print("No .ay/ directory found. Is the AY Framework installed here?", file=sys.stderr)
         return 1
 
-    rows = []
-    rows += load_learnings(os.path.join(ay, "learnings.jsonl"))
-    rows += split_sections(os.path.join(ay, "tracking", "DECISIONS.md"), "decision", r"^(#{1,6}\s.*)$")
-    rows += split_sections(os.path.join(ay, "tracking", "HANDOFFS.md"), "handoff", r"^(-{3,})$")
-
-    if not rows:
-        print(f"🧠 ayf-brain: no knowledge sources found under {ay}")
-        return 0
-
-    db = sqlite3.connect(":memory:")
-    db.execute("CREATE VIRTUAL TABLE brain USING fts5(source, ref, body, tokenize='porter unicode61')")
-    db.executemany("INSERT INTO brain(source, ref, body) VALUES (?,?,?)", rows)
-
-    match = build_query(query)
+    match, terms = build_match(query)
     if not match:
         print("Query has no searchable terms.", file=sys.stderr)
         return 2
 
+    rows = gather(ay)
+    if not rows:
+        print(f"🧠 ayf-brain: no knowledge sources found under {ay}")
+        return 0
+
+    # Try SQLite FTS5; fall back to grep automatically if it is not available.
     try:
-        cur = db.execute(
-            "SELECT source, ref, snippet(brain, 2, '[', ']', '…', 12) AS snip, bm25(brain) AS score "
+        import sqlite3
+        db = sqlite3.connect(":memory:")
+        db.execute(
+            "CREATE VIRTUAL TABLE brain USING fts5("
+            "source, path UNINDEXED, line UNINDEXED, ref, body, "
+            "tokenize='porter unicode61')"
+        )
+    except Exception:
+        return grep_fallback(ay, terms, query)
+
+    db.executemany(
+        "INSERT INTO brain(source, path, line, ref, body) VALUES (?,?,?,?,?)", rows
+    )
+    try:
+        results = db.execute(
+            "SELECT source, path, line, ref, "
+            "snippet(brain, 4, '[', ']', '…', 14) AS snip, bm25(brain) AS score "
             "FROM brain WHERE brain MATCH ? ORDER BY score LIMIT 5",
             (match,),
-        )
-        results = cur.fetchall()
-    except sqlite3.OperationalError as exc:
-        print(f"FTS query error: {exc}", file=sys.stderr)
-        return 1
-
-    total = db.execute("SELECT count(*) FROM brain WHERE brain MATCH ?", (match,)).fetchone()[0]
+        ).fetchall()
+        total = db.execute(
+            "SELECT count(*) FROM brain WHERE brain MATCH ?", (match,)
+        ).fetchone()[0]
+    except sqlite3.OperationalError:
+        return grep_fallback(ay, terms, query)
 
     if not results:
         print(f'🧠 ayf-brain: no matches for "{query}" across {len(rows)} entries.')
         return 0
 
-    icon = {"learning": "📘", "decision": "⚖️", "handoff": "🤝"}
+    icon = {"learning": "📘", "decision": "⚖️", "handoff": "🤝", "agents-log": "📓"}
     print(f'🧠 ayf-brain: "{query}" — top {len(results)} of {total} matches\n')
-    for i, (source, ref, snip, score) in enumerate(results, 1):
+    for i, (source, path, line, ref, snip, score) in enumerate(results, 1):
         snip = re.sub(r"\s+", " ", snip).strip()
         print(f"{i}. {icon.get(source, '•')} [{source}] {ref}")
+        print(f"   {rel(ay, path)}:{line}")
         print(f"   {snip}\n")
     return 0
 
@@ -183,31 +251,40 @@ AYF_BRAIN_PY
 ## Output
 
 Present the script's output verbatim -- it is already formatted for the terminal.
-Each hit shows its source (`📘 learning`, `⚖️ decision`, `🤝 handoff`), a reference
-label, and a snippet with matched terms wrapped in `[brackets]`:
+Each hit shows its source (`⚖️ decision`, `🤝 handoff`, `📓 agents-log`,
+`📘 learning`), a reference label, its `file:line`, and a snippet with matched
+terms wrapped in `[brackets]`:
 
 ```
-🧠 ayf-brain: "lock path" — top 2 of 4 matches
+🧠 ayf-brain: "atomic lock" — top 2 of 11 matches
 
-1. ⚖️ [decision] ADR-001: Lock path is .ay/locks
-   …[Lock] [path] is .ay/[locks] The pre-commit hook checks `.ay/[locks]…
+1. 📓 [agents-log] Task 60: Atomic lock acquisition + session-id ownership check
+   .ay/tracking/AGENTS-LOG.md:35
+   …[Atomic] [lock] acquisition + session-id ownership check in pre-commit hook…
 
-2. 🤝 [handoff] [2026-07-11 16:00] framework-builder > all
-   …[lock] [path] fixed: .ay/tracking/[locks]/ not .ay/[locks]/…
+2. 🤝 [handoff] [core-platform → all] Task 60 DONE — atomic lock
+   .ay/tracking/HANDOFFS.md:172
+   …Task 60 DONE — [atomic] [lock] acquisition + session-id ownership…
 ```
 
-After showing the results, offer a one-line takeaway if the hits answer the human's
-underlying question (e.g. "So the canonical lock path is `.ay/locks/`.").
+After showing the results, offer a one-line takeaway if the hits answer the
+human's underlying question (e.g. "So the canonical lock path is `.ay/tracking/locks/`.").
 
 ## Notes
 
-- **Ranking:** bm25 (lower score = more relevant). The index is rebuilt every run, so
-  results always reflect the current files -- there is no stale index to maintain.
+- **Ranking:** bm25 (lower score = more relevant). The index is rebuilt every run,
+  so results always reflect the current files -- there is no stale index to maintain.
+- **File+line context:** every result prints the source file and the starting line
+  of the matched block, so you can jump straight to it.
 - **Query matching:** terms are OR'd and stemmed (`porter`), so `signatures` matches
-  `signature`. Punctuation and FTS operators in the query are stripped, so an arbitrary
-  phrase can never produce a MATCH syntax error.
-- **Requirements:** `python3` with the standard-library `sqlite3` module built with
-  FTS5 (default on macOS and most Linux distros). If FTS5 is unavailable the script
-  prints an FTS query error -- fall back to `grep -ri "<query>" .ay/`.
+  `signature`. Punctuation and FTS operators in the query are stripped, so an
+  arbitrary phrase can never produce a MATCH syntax error.
+- **Automatic grep fallback:** if `import sqlite3` fails, or the SQLite build lacks
+  FTS5 (the `CREATE VIRTUAL TABLE` raises `OperationalError`), the script switches to
+  a case-insensitive line scan over DECISIONS/HANDOFFS/AGENTS-LOG and prints
+  `file:line` hits. No dependency beyond the Python standard library either way.
+- **Optional gbrain MCP:** if a `gbrain` (or equivalent semantic-search) MCP server is
+  connected, prefer it for fuzzy/semantic recall and use `/ayf-brain` as the offline,
+  zero-dependency fallback. This command never requires the MCP to be present.
 - **No matches:** the script reports how many entries it searched so the human knows
   the brain was consulted and simply had nothing relevant.

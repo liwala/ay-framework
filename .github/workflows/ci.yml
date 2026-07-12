@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Cancel superseded runs on the same ref to save runner minutes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # shellcheck ships preinstalled on both ubuntu-latest and macos-latest
+      # runner images, so no install step is needed. --severity=error keeps CI
+      # meaningful (real bugs fail the build) without blocking on style nits.
+      - name: ShellCheck (bin + hooks)
+        run: |
+          shellcheck --version
+          shellcheck --severity=error bin/*.sh hooks/*.sh
+
+      # The smoke harness runs the installer into its own throwaway temp dirs and
+      # asserts the output artifacts. Guard that it exists and is runnable first.
+      - name: Smoke harness (bin/ayf-test)
+        run: |
+          if [ ! -f bin/ayf-test ]; then
+            echo "::error::bin/ayf-test not found"; exit 1
+          fi
+          if [ ! -x bin/ayf-test ]; then
+            echo "bin/ayf-test is not executable; running via bash"
+            bash bin/ayf-test
+          else
+            ./bin/ayf-test
+          fi
+
+      - name: Version consistency (package.json == VERSION)
+        run: |
+          PKG_VER="$(node -p "require('./package.json').version")"
+          FILE_VER="$(tr -d '[:space:]' < VERSION)"
+          echo "package.json=$PKG_VER  VERSION=$FILE_VER"
+          if [ "$PKG_VER" != "$FILE_VER" ]; then
+            echo "::error::version mismatch: package.json=$PKG_VER VERSION=$FILE_VER"
+            exit 1
+          fi

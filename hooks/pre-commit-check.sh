@@ -39,7 +39,7 @@ fi
 LOCK_COUNT=0
 ACTIVE_TASK=""
 
-for lockfile in "$LOCK_DIR"/*.lock 2>/dev/null; do
+for lockfile in "$LOCK_DIR"/*.lock; do
   if [ -f "$lockfile" ]; then
     LOCK_COUNT=$((LOCK_COUNT + 1))
     ACTIVE_TASK=$(basename "$lockfile" .lock)

@@ -1,0 +1,46 @@
+name: npm-publish
+
+# Publishes to npm when a version tag (vX.Y.Z) is pushed, or when a GitHub
+# Release is published. Requires an NPM_TOKEN secret (automation token).
+on:
+  push:
+    tags:
+      - 'v*'
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write   # enables npm provenance (--provenance)
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          registry-url: 'https://registry.npmjs.org'
+
+      # Guard: the tag must match the version in package.json (and VERSION),
+      # so a mistaken tag can never publish a mismatched package.
+      - name: Verify tag matches package.json version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          PKG_VER="$(node -p "require('./package.json').version")"
+          FILE_VER="$(tr -d '[:space:]' < VERSION)"
+          echo "tag=$TAG_VER  package.json=$PKG_VER  VERSION=$FILE_VER"
+          if [ "$TAG_VER" != "$PKG_VER" ] || [ "$PKG_VER" != "$FILE_VER" ]; then
+            echo "::error::version mismatch (tag=$TAG_VER package.json=$PKG_VER VERSION=$FILE_VER)"
+            exit 1
+          fi
+
+      - name: Publish to npm
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

@@ -12,6 +12,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   completion scoring, `/ayf-brain` search across learnings/DECISIONS/HANDOFFS,
   `/context-router` proactive command suggestions, `/plan-review` multi-specialist gate.
 
+## [1.8.0-alpha] - 2026-07-12
+
+### Added — Operator & Fleet Governance (v1.8)
+- `hooks/operator-guardrails.sh` — guardrail hook enforcing operator policy before agent actions (#80)
+- `fleet.json` — fleet registry tracking active agents and their sessions (#81)
+- `permission-rules.json` — declarative permission rules for operator-gated actions (#82)
+- Heartbeat protocol — agents emit periodic liveness signals for fleet health monitoring (#83)
+- `/operator` command — operator console for fleet oversight and control (#84)
+- Fleet `manifest.yaml` — declarative fleet composition manifest (#85)
+- `operator-log.jsonl` — append-only audit log of operator actions (#86)
+- Spawn manifest recording — `/spawn` now records launched agents into the fleet manifest (#87)
+- Ghost-op scan in `/go` — detects orphaned/untracked operations at cycle start (#88)
+
 ## [1.5.0] - 2026-07-12
 
 ### Added

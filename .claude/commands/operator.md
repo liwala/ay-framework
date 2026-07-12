@@ -112,9 +112,9 @@ operator_tick() {
         cmd=$(extract_pending_command "$screen")     # the command being asked about
         [ -z "$cmd" ] && continue
         case "$(decide "$cmd")" in
-          allow) approve "$sid" "$cmd" "$ts" ;;
-          deny)  log "$ts" DENY  "$sid" "$cmd" "outbound -- left for human" ;;
-          *)     log "$ts" HOLD  "$sid" "$cmd" "no rule -- left for human" ;;
+          allow) approve "$sid" "$cmd" "$ts" "$task" ;;
+          deny)  log "$ts" DENY  "$sid" "$task" "$cmd" "outbound -- left for human" ;;
+          *)     log "$ts" HOLD  "$sid" "$task" "$cmd" "no rule -- left for human" ;;
         esac ;;
 
       STALLED)
@@ -123,14 +123,14 @@ operator_tick() {
         screen=$(cmux read-screen --workspace "$sid" --lines 40 2>/dev/null) || continue
         cmd=$(extract_pending_command "$screen")
         if [ -n "$cmd" ] && [ "$(decide "$cmd")" = allow ]; then
-          approve "$sid" "$cmd" "$ts"
+          approve "$sid" "$cmd" "$ts" "$task"
         else
           nudge "$sid" "$task" "$ts"
         fi ;;
 
       BLOCKED)
         # The operator does NOT auto-unblock. Escalate to a human, once.
-        log "$ts" BLOCKED "$sid" "task $task" "escalating"
+        log "$ts" BLOCKED "$sid" "$task" "agent blocked" "escalating to human"
         cmux notify --workspace "$sid" \
           --title "Operator: task $task BLOCKED" \
           --body "Needs human input -- see .ay/tracking/BLOCKERS.md" 2>/dev/null || true ;;
@@ -139,10 +139,10 @@ operator_tick() {
 }
 
 # approve a pending prompt on a surface (send the affirmative option, then Enter)
-approve() {  # <sid> <cmd> <ts>
+approve() {  # <sid> <cmd> <ts> <task_id>
   cmux send     --workspace "$1" "1"       2>/dev/null   # "1) Yes / allow"
   cmux send-key --workspace "$1" enter     2>/dev/null
-  log "$3" APPROVE "$1" "$2" "matched allow rule"
+  log "$3" APPROVE "$1" "$4" "$2" "matched allow rule"
 }
 
 # nudge a stalled agent back into motion (no work is done for it)
@@ -150,13 +150,18 @@ nudge() {    # <sid> <task> <ts>
   cmux send     --workspace "$1" \
     "You appear stalled on task $2. Re-read your task file and continue, or write a BLOCKER if truly stuck." 2>/dev/null
   cmux send-key --workspace "$1" enter 2>/dev/null
-  log "$3" NUDGE "$1" "task $2" "sent continue"
+  log "$3" NUDGE "$1" "$2" "stall nudge" "sent continue"
 }
 
-# structured action log -- one line per action (jq-queryable; feeds task #85)
-log() {      # <ts> <action> <sid> <subject> <detail>
-  printf '{"ts":"%s","action":"%s","surface":"%s","subject":"%s","detail":"%s"}\n' \
-    "$1" "$2" "$3" "$4" "$5" | tee -a "$AY/operator.jsonl"
+# structured action log -- one line per action (jq-queryable; feeds task #85).
+# Field order + names match the .ay/operator-log.jsonl schema (task 86) EXACTLY:
+#   ts, action, surface, task_id, subject, detail.
+# task_id is emitted as a JSON string, or null when not task-scoped (empty or "-").
+log() {      # <ts> <action> <surface> <task_id> <subject> <detail>
+  local tid="$4"
+  if [ -z "$tid" ] || [ "$tid" = "-" ]; then tid=null; else tid="\"$tid\""; fi
+  printf '{"ts":"%s","action":"%s","surface":"%s","task_id":%s,"subject":"%s","detail":"%s"}\n' \
+    "$1" "$2" "$3" "$tid" "$5" "$6" | tee -a "$AY/operator-log.jsonl"
 }
 
 # ── never-stop loop ───────────────────────────────────────────────────────
@@ -183,11 +188,11 @@ One `operator_tick` is the unit of work. Two ways to make it "never stop":
    exactly one tick. This survives context limits -- state lives in `fleet.json`,
    not in the loop's memory.
 
-Either way, every action is appended to `.ay/operator.jsonl`, so a human can audit
+Either way, every action is appended to `.ay/operator-log.jsonl`, so a human can audit
 what the operator approved, nudged, or escalated:
 
 ```bash
-jq -r 'select(.action=="APPROVE") | "\(.ts) \(.surface) \(.subject)"' .ay/operator.jsonl
+jq -r 'select(.action=="APPROVE") | "\(.ts) \(.surface) \(.task_id) \(.subject)"' .ay/operator-log.jsonl
 ```
 
 ## Report each tick

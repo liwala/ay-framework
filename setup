@@ -10,8 +10,9 @@
 
 set -euo pipefail
 
-AYF_VERSION="$(cat "$(dirname "$0")/VERSION" 2>/dev/null || echo "1.0.0")"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Version: package.json is the single source of truth; VERSION file is a legacy fallback.
+AYF_VERSION="$(node -p "require('$SCRIPT_DIR/package.json').version" 2>/dev/null || cat "$SCRIPT_DIR/VERSION" 2>/dev/null || echo "unknown")"
 TEMPLATES_DIR="$SCRIPT_DIR/templates"
 
 # Colors (disabled on non-TTY or Windows cmd)

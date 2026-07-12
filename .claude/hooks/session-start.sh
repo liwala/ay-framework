@@ -57,9 +57,11 @@ if [ -f "$STATE_FILE" ]; then
 else
   # Create minimal state
   mkdir -p "$AYF_DIR"
+  # Seeded before install.js ran, so the framework version is not knowable here;
+  # install.js writes the real version (from package.json) into state.json.
   cat > "$STATE_FILE" << 'STATEJSON'
 {
-  "version": "1.0.0",
+  "version": "unknown",
   "installed_at": "",
   "last_update_check": 0,
   "mode": "local"
@@ -84,9 +86,16 @@ if [ "$ELAPSED" -gt 3600 ]; then
   # Check npm registry (non-blocking, fail silently)
   if command -v npm >/dev/null 2>&1; then
     LATEST=$(npm view ay-framework version 2>/dev/null || echo "unknown")
-    LOCAL="1.0.0"
-    if [ -f "$AYF_DIR/../VERSION" ]; then
-      LOCAL=$(cat "$AYF_DIR/../VERSION" 2>/dev/null || echo "1.0.0")
+    # Local version: package.json is the single source of truth. Prefer the
+    # framework's package.json when reachable (dogfood / global installs), then
+    # the version recorded in state.json at install time; never hardcode.
+    LOCAL="unknown"
+    if [ -f "$AYF_DIR/../package.json" ]; then
+      LOCAL=$(node -p "require('$AYF_DIR/../package.json').version" 2>/dev/null || echo "unknown")
+    fi
+    if [ "$LOCAL" = "unknown" ] && [ -f "$STATE_FILE" ]; then
+      LOCAL=$(grep -o '"version"[[:space:]]*:[[:space:]]*"[^"]*"' "$STATE_FILE" 2>/dev/null | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
+      [ -n "$LOCAL" ] || LOCAL="unknown"
     fi
     if [ "$LATEST" != "unknown" ] && [ "$LATEST" != "$LOCAL" ]; then
       echo "[AY Framework] Update available: $LOCAL -> $LATEST"

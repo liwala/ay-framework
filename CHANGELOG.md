@@ -7,12 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- v1.5 "Agent Compliance & Trust" sprint (landing on task branches): `/verify-done N`
-  completion scoring, `/ayf-brain` search across learnings/DECISIONS/HANDOFFS,
-  `/context-router` proactive command suggestions, `/plan-review` multi-specialist gate.
-
-## [1.8.0-alpha] - 2026-07-12
+## [1.8.0] - 2026-07-12
 
 ### Added — Operator & Fleet Governance (v1.8)
 - `hooks/operator-guardrails.sh` — guardrail hook enforcing operator policy before agent actions (#80)

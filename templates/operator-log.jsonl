@@ -1,0 +1,20 @@
+# operator-log.jsonl — append-only log of operator actions (JSON Lines: one JSON object per line).
+# APPEND ONLY. Never edit or delete existing lines; correct a mistake by appending a new entry.
+# Lines starting with '#' are comments — readers MUST skip them (e.g. `grep -v '^#'` before jq).
+# Schema — every data line is a JSON object with exactly these fields:
+#   ts       string       UTC ISO-8601 timestamp, e.g. "2026-07-12T17:25:00Z"
+#   action   string       one of: APPROVE | NUDGE | DENY | BLOCKED | HOLD
+#                            APPROVE  auto-approved a safe read-only prompt (matched an allow rule)
+#                            NUDGE    sent a "continue" to a healthy-but-stalled agent
+#                            DENY     refused an outbound/destructive prompt (left for the human)
+#                            BLOCKED  agent is genuinely blocked; escalated to the human
+#                            HOLD     prompt matched no rule; took no action (left for the human)
+#   surface  string       target surface_id (matches .ay/fleet.json surface_id), or "operator" for operator-level actions
+#   task_id  string|null  BOARD.md task number involved, or null when not task-scoped
+#   subject  string       short label of what the action was about (e.g. the pending command, or "task 86")
+#   detail   string       human-readable reason / extra context for the action
+# Query with jq after stripping comments, e.g.:
+#   grep -v '^#' operator-log.jsonl | jq 'select(.task_id=="86")'
+#   grep -v '^#' operator-log.jsonl | jq -r 'select(.action=="APPROVE") | [.ts,.surface,.subject] | @tsv'
+# Example data line (drop the leading "# " for a real entry):
+# {"ts":"2026-07-12T17:25:00Z","action":"APPROVE","surface":"core-platform-88","task_id":"88","subject":"git status --short","detail":"matched allow rule (read-only)"}

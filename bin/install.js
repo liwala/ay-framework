@@ -57,6 +57,30 @@ function copyFile(src, dest) {
   return true;
 }
 
+// Register a single hook command under settings.hooks[event] without clobbering
+// existing entries. Idempotent: if the command is already present anywhere in
+// the event, it is not added again. Groups are keyed by matcher (an empty
+// matcher, e.g. for UserPromptSubmit, matches an existing matcher-less group).
+// Returns true if the settings object was modified.
+function addHookEntry(settings, event, matcher, command) {
+  settings.hooks = (settings.hooks && typeof settings.hooks === "object") ? settings.hooks : {};
+  const list = Array.isArray(settings.hooks[event]) ? settings.hooks[event] : [];
+  settings.hooks[event] = list;
+
+  const alreadyRegistered = list.some(g =>
+    g && Array.isArray(g.hooks) && g.hooks.some(h => h && h.command === command));
+  if (alreadyRegistered) return false;
+
+  let group = list.find(g => g && (g.matcher || "") === (matcher || ""));
+  if (!group) {
+    group = matcher ? { matcher, hooks: [] } : { hooks: [] };
+    list.push(group);
+  }
+  if (!Array.isArray(group.hooks)) group.hooks = [];
+  group.hooks.push({ type: "command", command });
+  return true;
+}
+
 function fileExists(p) {
   try {
     return fs.existsSync(p);
@@ -269,6 +293,37 @@ function install(targetRoot, runtime, installHooks) {
       }
     } catch { /* chmod may fail on Windows */ }
     actions.push("Hooks (session-start + pre-commit)");
+  }
+
+  // 10b. Register the copied hooks in settings.json so they actually fire.
+  //      Claude Code (and compatible runtimes) discover hooks only via the
+  //      settings.json "hooks" key — copying the scripts is not enough.
+  //      Deep-merges into an existing settings.json; never clobbers it.
+  if (installHooks && fs.existsSync(HOOKS_SRC)) {
+    const settingsPath = path.join(agentDir, "settings.json");
+    let settings = {};
+    let usable = true;
+    if (fileExists(settingsPath)) {
+      try {
+        settings = JSON.parse(fs.readFileSync(settingsPath, "utf-8")) || {};
+        if (typeof settings !== "object" || Array.isArray(settings)) settings = {};
+      } catch {
+        // Existing file is not valid JSON -- do NOT overwrite it (never clobber).
+        usable = false;
+        actions.push(rtDir + "/settings.json is not valid JSON — skipped hook wiring (add the \"hooks\" block manually)");
+      }
+    }
+    if (usable) {
+      const preCmd = rtDir + "/hooks/pre-commit-check.sh";
+      const sessCmd = rtDir + "/hooks/session-start.sh";
+      let changed = false;
+      changed = addHookEntry(settings, "PreToolUse", "Bash", preCmd) || changed;
+      changed = addHookEntry(settings, "UserPromptSubmit", "", sessCmd) || changed;
+      if (changed) {
+        fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + "\n", "utf-8");
+        actions.push("Registered hooks in " + rtDir + "/settings.json");
+      }
+    }
   }
 
   // 11. Install git post-checkout hook — keeps .ay/ as single source of truth

@@ -2,6 +2,9 @@
   "name": "ay-framework",
   "version": "1.4.0",
   "description": "Agent swarm framework for Claude Code. Plan, build, review, test, ship -- with human-in-the-loop gates.",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
   "bin": {
     "ay-framework": "bin/install.js",
     "ayb": "bin/ayb"

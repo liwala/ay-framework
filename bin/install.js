@@ -360,8 +360,9 @@ function install(targetRoot, runtime, installHooks) {
   }
 
   // 11. Install git post-checkout hook — keeps .ay/ as single source of truth
-  // across all worktrees. Symlinks .ay/ in linked worktrees and marks
-  // .ay/tracking files with skip-worktree so old branches can't overwrite live state.
+  // across all worktrees. In LINKED worktrees only: symlinks .ay/ to the main checkout and marks
+  // .ay/tracking files skip-worktree so old branches can't overwrite live state. The main checkout is
+  // left untouched so its BOARD/HANDOFFS edits are committed normally.
   try {
     const gitDir = path.join(targetRoot, ".git");
     if (fs.existsSync(gitDir)) {
@@ -377,10 +378,13 @@ MAIN_ROOT="$(dirname "$GIT_COMMON")"
 if [ "$GIT_COMMON" != "$GIT_DIR" ] && [ -d "$MAIN_ROOT/.ay" ]; then
   [ -d "$WORKTREE_ROOT/.ay" ] && [ ! -L "$WORKTREE_ROOT/.ay" ] && rm -rf "$WORKTREE_ROOT/.ay"
   [ ! -e "$WORKTREE_ROOT/.ay" ] && ln -sfn "$MAIN_ROOT/.ay" "$WORKTREE_ROOT/.ay"
+  # Linked worktrees only: protect the live tracking files from old branches. In the MAIN checkout these
+  # files must stay normal, otherwise edits to BOARD.md / HANDOFFS.md are silently dropped from every
+  # commit (git add answers "outside of your sparse-checkout definition").
+  for f in ".ay/tracking/BOARD.md" ".ay/tracking/HANDOFFS.md"; do
+    git ls-files --error-unmatch "$f" >/dev/null 2>&1 && git update-index --skip-worktree "$f" 2>/dev/null || true
+  done
 fi
-for f in ".ay/tracking/BOARD.md" ".ay/tracking/HANDOFFS.md"; do
-  git ls-files --error-unmatch "$f" >/dev/null 2>&1 && git update-index --skip-worktree "$f" 2>/dev/null || true
-done
 `);
       fs.chmodSync(postCheckout, 0o755);
       actions.push("git post-checkout hook (.ay/ worktree sync)");

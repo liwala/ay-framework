@@ -213,6 +213,39 @@ fi
 rm -rf "$CP_TMP" "$CP_TMP2"
 
 echo ""
+echo "Pre-commit scope fence (issues #52, #55):"
+SF_HOOK="$FRAMEWORK_DIR/hooks/pre-commit-check.sh"
+SF_TMP="$(mktemp -d)"
+mkdir -p "$SF_TMP/.ay/tracking/locks" "$SF_TMP/.ay/tasks" "$SF_TMP/src" "$SF_TMP/other"
+printf 'agent: qa\ntask: 7\n' > "$SF_TMP/.ay/tracking/locks/task-7.lock"
+( cd "$SF_TMP" && git init -q && : > src/in.ts && : > other/out.ts && git add src/in.ts other/out.ts )
+
+# sf_case <label> <expected-exit> <expected-text> [VAR=value...]
+sf_case() {
+  local label="$1" want="$2" text="$3" code=0 out; shift 3
+  out="$(cd "$SF_TMP" && printf '%s' "${SF_PAYLOAD:-}" | env "$@" bash "$SF_HOOK" 2>/dev/null)" || code=$?
+  if [[ "$code" -eq "$want" && "$out" == *"$text"* ]] && { [[ -z "$out" ]] || node -e 'JSON.parse(process.argv[1])' "$out" 2>/dev/null; }; then
+    echo "  PASS  $label"; PASS=$((PASS+1))
+  else
+    echo "  FAIL  $label (exit $code, output: $out)"; FAIL=$((FAIL+1))
+  fi
+}
+sf_case "no declared scope -> visible warning, commit allowed" 0 'No scope declared' X=1
+sf_case "no declared scope + AYF_SCOPE_STRICT=1 -> blocked" 2 '"decision":"deny"' AYF_SCOPE_STRICT=1
+printf '# Task\n## Scope\n- `src/`\n' > "$SF_TMP/.ay/tasks/7-demo.md"
+sf_case "out-of-scope file, default -> warning naming the file" 0 'other/out.ts' X=1
+sf_case "out-of-scope file, AYF_SCOPE_FENCE=block -> blocked" 2 '"decision":"deny"' AYF_SCOPE_FENCE=block
+sf_case "AYF_SCOPE_FENCE=off -> allowed" 0 '"decision":"allow"' AYF_SCOPE_FENCE=off
+SF_PAYLOAD='{"tool_name":"Bash","tool_input":{"command":"git -C . commit -m x"}}'
+sf_case "git commit payload is checked" 2 'other/out.ts' AYF_SCOPE_FENCE=block
+SF_PAYLOAD='{"tool_name":"Bash","tool_input":{"command":"git log --oneline"}}'
+sf_case "other Bash calls are ignored" 0 '' AYF_SCOPE_FENCE=block
+SF_PAYLOAD=''
+( cd "$SF_TMP" && git rm -q --cached other/out.ts )
+sf_case "in-scope file with AYF_SCOPE_FENCE=block -> allowed" 0 '"decision":"allow"' AYF_SCOPE_FENCE=block
+rm -rf "$SF_TMP"
+
+echo ""
 echo "Ghost-op scan (task 88):"
 GS="$FRAMEWORK_DIR/bin/ayf-ghost-scan"
 if [[ -x "$GS" ]]; then

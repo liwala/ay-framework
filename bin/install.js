@@ -64,8 +64,18 @@ function copyFile(src, dest) {
 // Returns true if the settings object was modified.
 function addHookEntry(settings, event, matcher, command) {
   settings.hooks = (settings.hooks && typeof settings.hooks === "object") ? settings.hooks : {};
-  const list = Array.isArray(settings.hooks[event]) ? settings.hooks[event] : [];
+  let list = Array.isArray(settings.hooks[event]) ? settings.hooks[event] : [];
   settings.hooks[event] = list;
+
+  // Older installs registered some hooks under a matcher that can never match a tool
+  // name, such as "Bash(git commit*)". Drop those entries so they are added correctly.
+  for (const g of list) {
+    if (g && Array.isArray(g.hooks) && /^Bash\(/.test(g.matcher || "")) {
+      g.hooks = g.hooks.filter(h => !(h && h.command === command));
+    }
+  }
+  settings.hooks[event] = list.filter(g => !(g && Array.isArray(g.hooks) && g.hooks.length === 0));
+  list = settings.hooks[event];
 
   const alreadyRegistered = list.some(g =>
     g && Array.isArray(g.hooks) && g.hooks.some(h => h && h.command === command));
@@ -366,10 +376,10 @@ function install(targetRoot, runtime, installHooks) {
       const sessCmd = rtDir + "/hooks/session-start.sh";
       let changed = false;
       // Pre-commit guard: Claude Code has no native "PreCommit" event, so git
-      // commits (which run through the Bash tool) are intercepted with a scoped
-      // PreToolUse matcher. Scope to `git commit` so the hook fires only on
-      // commits, not on every Bash call.
-      changed = addHookEntry(settings, "PreToolUse", "Bash(git commit*)", preCmd) || changed;
+      // commits (which run through the Bash tool) are intercepted with a PreToolUse
+      // hook. A matcher selects tool names only, so "Bash(git commit*)" would never
+      // fire; the script itself exits at once for anything but `git commit`.
+      changed = addHookEntry(settings, "PreToolUse", "Bash", preCmd) || changed;
       // Session-start hook: register under the real SessionStart event so it runs
       // once when a session begins (its documented purpose), rather than on every
       // prompt.

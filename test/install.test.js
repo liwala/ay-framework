@@ -217,6 +217,31 @@ test("installer warns when Playwright is missing", () => {
   assert.match(runWithFakeNpm([]).out, /Playwright not found/);
 });
 
+// ── Hook registration ──────────────────────────────────────────────────────
+
+test("pre-commit hook is registered under a matcher that can fire", () => {
+  const dir = mkTempDir();
+  const settingsPath = path.join(dir, ".claude/settings.json");
+  const command = ".claude/hooks/pre-commit-check.sh";
+  try {
+    // An older install used "Bash(git commit*)", which matches no tool name.
+    fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
+    fs.writeFileSync(settingsPath, JSON.stringify({
+      hooks: { PreToolUse: [
+        { matcher: "Bash(git commit*)", hooks: [{ type: "command", command }] },
+        { matcher: "Edit", hooks: [{ type: "command", command: "mine.sh" }] },
+      ] },
+    }));
+    runInstall(dir);
+    const groups = JSON.parse(fs.readFileSync(settingsPath, "utf-8")).hooks.PreToolUse;
+    const matchers = groups.filter((g) => g.hooks.some((h) => h.command === command)).map((g) => g.matcher);
+    assert.deepStrictEqual(matchers, ["Bash"]);
+    assert.ok(groups.some((g) => g.matcher === "Edit"), "user hooks must be kept");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // ── Known gap (documented, not yet enforced) ────────────────────────────────
 //
 // The task brief expects `.claude/settings.json` to exist with the installed

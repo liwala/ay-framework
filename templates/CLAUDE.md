@@ -131,8 +131,10 @@ are wired into `.claude/settings.json`:
 
 - **`session-start.sh`** (SessionStart) — verifies the install, loads state, throttled
   update check, and registers the context-pressure hook on first run.
-- **`pre-commit-check.sh`** (PreToolUse on `git commit`) — denies commits without an
-  active task lock; warns on out-of-scope staged files (scope fence).
+- **`pre-commit-check.sh`** (PreToolUse on `git commit`) — checks for an active task lock
+  and runs the scope fence on staged files. `AYF_SCOPE_FENCE=block` stops out-of-scope
+  commits (`warn` is the default, `off` disables it); `AYF_SCOPE_STRICT=1` also stops
+  commits for tasks that declare no scope.
 - **`context-pressure.sh`** (UserPromptSubmit) — reads context-window usage each turn.
   At ≥60% it advises `/compact`; at **≥ the pause threshold it auto-pauses**: it writes
   a resumable snapshot to `.ay/tracking/context-snapshot-{ts}.json` (current task id,

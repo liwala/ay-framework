@@ -73,9 +73,53 @@ STALL_SECONDS=300            # heartbeat older than this => treat as STALLED
 # Note: bind the rule's `.pattern` as $p *before* piping $c into test(), or `.`
 # inside test() would refer to the command string, not the rule.
 decide() {
-  jq -r --arg c "$1" \
+  local c="$1" rule
+  case "$c" in 'Bash('*')') c="${c#Bash(}"; c="${c%)}" ;; esac    # Bash(cmd) -> cmd
+  rule=$(jq -r --arg c "$c" \
     'first(.rules[] | select(.pattern as $p | $c | test($p)) | .decision) // "prompt"' \
-    "$RULES" 2>/dev/null || echo prompt
+    "$RULES" 2>/dev/null) || rule=prompt
+  # An allow rule vouches for one plain command. Anything chained, substituted or
+  # redirected, and find's own write/exec actions, goes to the human.
+  if [ "$rule" = allow ]; then
+    case "$c" in
+      *[';&|<>`$()']*|*' -exec'*|*' -ok'*|*' -delete'*|*' -fprint'*|*' -fls'*) rule=prompt ;;
+    esac
+  fi
+  echo "${rule:-prompt}"
+}
+
+# extract_pending_command <screen-text> -> the command a live permission dialog asks
+# about, or nothing. Understands both dialog layouts:
+#   Do you want to run `git log`?      and      Bash command
+#   > 1. Yes                                      git log --oneline
+#     2. No                                       Show recent commits
+#                                               Do you want to proceed?
+#                                               > 1. Yes
+# Prints nothing when unsure: no options under the question, text after the options
+# (the dialog is no longer live), or a command that may be wrapped over several lines.
+extract_pending_command() {
+  printf '%s\n' "$1" | awk '
+    {
+      gsub(/│|┃|╭|╮|╰|╯|─|━/, ""); sub(/^[ \t]+/, ""); sub(/[ \t\r]+$/, "")
+      if ($0 == "") next
+      line[++n] = $0
+      if ($0 ~ /^Bash command/) block = n
+      if ($0 ~ /^(Do you want|Claude wants) to /) question = n
+    }
+    END {
+      if (!question || question == n) exit
+      if (line[question + 1] !~ /^(❯ *|> *)?1[.)] Yes/) exit
+      for (i = question + 1; i <= n; i++)
+        if (line[i] !~ /^(❯ *|> *)?[0-9][.)] / && line[i] !~ /^(Esc|Tab|Enter|ctrl)/) exit
+      q = line[question]
+      if (match(q, /run `.*`/)) { print substr(q, RSTART + 5, RLENGTH - 6); exit }
+      if (!block || block > question || q !~ /proceed/) exit
+      count = question - block - 1
+      cmd = line[block + 1]
+      if (count == 1) { print cmd; exit }
+      # Two lines: accept only a short command followed by a prose description.
+      if (count == 2 && length(cmd) < 60 && line[block + 2] ~ /^[A-Z][A-Za-z0-9 ,.]*$/) print cmd
+    }'
 }
 
 # age_seconds <iso-timestamp> -> integer seconds since then (0 if unparseable)
@@ -158,10 +202,11 @@ nudge() {    # <sid> <task> <ts>
 #   ts, action, surface, task_id, subject, detail.
 # task_id is emitted as a JSON string, or null when not task-scoped (empty or "-").
 log() {      # <ts> <action> <surface> <task_id> <subject> <detail>
-  local tid="$4"
-  if [ -z "$tid" ] || [ "$tid" = "-" ]; then tid=null; else tid="\"$tid\""; fi
-  printf '{"ts":"%s","action":"%s","surface":"%s","task_id":%s,"subject":"%s","detail":"%s"}\n' \
-    "$1" "$2" "$3" "$tid" "$5" "$6" | tee -a "$AY/operator-log.jsonl"
+  jq -cn --arg ts "$1" --arg action "$2" --arg surface "$3" --arg tid "$4" \
+    --arg subject "$5" --arg detail "$6" \
+    '{ts: $ts, action: $action, surface: $surface,
+      task_id: (if $tid == "" or $tid == "-" then null else $tid end),
+      subject: $subject, detail: $detail}' | tee -a "$AY/operator-log.jsonl"
 }
 
 # ── never-stop loop ───────────────────────────────────────────────────────
@@ -171,11 +216,9 @@ while true; do
 done
 ```
 
-`extract_pending_command` is the one bit you fill in by *reading* the surface: when
-`cmux read-screen` shows a permission prompt (e.g. *"Claude wants to run `git log
---oneline`  1) Yes  2) No"*), pull out the command string being asked about so
-`decide` can rule on it. If you cannot clearly identify the command, treat it as
-`prompt` (leave it for the human) -- never guess an approval.
+Use `extract_pending_command` and `decide` exactly as written. When the first prints
+nothing, there is no prompt it can identify with certainty: leave the surface for the
+human and never work out a command by eye to approve it.
 
 ## How the loop actually runs
 

@@ -298,6 +298,44 @@ else
 fi
 
 echo ""
+echo "Operator permission parsing (issue #56):"
+if command -v jq >/dev/null 2>&1; then
+  # Test the functions as shipped: cut them out of the installed command file.
+  OP_MD="$FRAMEWORK_DIR/templates/commands/operator.md"
+  OP_TMP="$(mktemp -d)"
+  RULES="$OP_TMP/rules.json"; AY="$OP_TMP"
+  printf '%s' '{"rules":[{"pattern":"git push","decision":"deny"},{"pattern":"^(git (status|log|diff)|find|grep)( |$)","decision":"allow"}]}' > "$RULES"
+  op_function() { sed -n "/^$1() {/,/^}/p" "$OP_MD"; }
+  eval "$(op_function decide)"; eval "$(op_function extract_pending_command)"; eval "$(op_function log)"
+  op_check() {
+    if [[ "$2" == "$3" ]]; then
+      echo "  PASS  $1"; PASS=$((PASS+1))
+    else
+      echo "  FAIL  $1 (expected '$2', got '$3')"; FAIL=$((FAIL+1))
+    fi
+  }
+  op_check "inline dialog" 'git log --oneline' "$(extract_pending_command $'Do you want to run `git log --oneline`?\n❯ 1. Yes\n  2. Yes, allow all\n  3. No')"
+  op_check "boxed dialog with description" 'git status --short' "$(extract_pending_command $'│ Bash command │\n│   git status --short │\n│   Show changed files │\n│ Do you want to proceed? │\n│ ❯ 1. Yes │\n│   2. No │\n Esc to cancel')"
+  op_check "wrapped command is not guessed" '' "$(extract_pending_command $'Bash command\n  find . -name old\n  -delete\nDo you want to proceed?\n❯ 1. Yes\n  2. No')"
+  op_check "answered dialog in the scrollback is ignored" '' "$(extract_pending_command $'Do you want to run `git log`?\n❯ 1. Yes\n  2. No\nDone, building now')"
+  op_check "question without options is ignored" '' "$(extract_pending_command 'Do you want to run `git log`?')"
+  op_check "ordinary output is ignored" '' "$(extract_pending_command $'Working...\ngit log')"
+  op_check "allow rule" allow "$(decide 'git log --oneline')"
+  op_check "Bash(...) form" allow "$(decide 'Bash(git status --short)')"
+  op_check "deny rule wins" deny "$(decide 'git status && git push')"
+  op_check "no rule" prompt "$(decide 'rm -rf build')"
+  op_check "missing rules file" prompt "$(RULES=/nonexistent decide 'git log')"
+  for op_cmd in 'git log; rm -rf x' 'git log | sh' 'grep a b > c' 'grep $(id) x' 'grep `id` x' 'find . -delete' 'find . -exec rm {} +' $'git log\nrm x'; do
+    op_check "not auto-approved: ${op_cmd//$'\n'/ [newline] }" prompt "$(decide "$op_cmd")"
+  done
+  log 2026-01-01T00:00:00Z HOLD s1 7 'grep "a b" c' 'no rule' >/dev/null
+  op_check "log line with quotes is valid JSON" 'grep "a b" c' "$(jq -r .subject "$OP_TMP/operator-log.jsonl" 2>/dev/null || true)"
+  rm -rf "$OP_TMP"
+else
+  echo "  WARN  jq absent — skipped operator parsing checks"; WARN=$((WARN+1))
+fi
+
+echo ""
 echo "Ghost-op scan (task 88):"
 GS="$FRAMEWORK_DIR/bin/ayf-ghost-scan"
 if [[ -x "$GS" ]]; then

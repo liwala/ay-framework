@@ -183,6 +183,10 @@ operator_tick() {
         cmd=$(extract_pending_command "$screen")
         if [ -n "$cmd" ] && [ "$(decide "$cmd")" = allow ]; then
           approve "$sid" "$cmd" "$ts" "$task"
+        elif printf '%s\n' "$screen" | grep -qE '1[.)] Yes'; then
+          # Never nudge into an open dialog: the nudge ends with Enter, which would
+          # accept the highlighted "Yes".
+          log "$ts" HOLD "$sid" "$task" "${cmd:-unreadable prompt}" "prompt left for human"
         else
           nudge "$sid" "$task" "$ts"
         fi ;;

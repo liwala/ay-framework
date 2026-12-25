@@ -331,6 +331,20 @@ if command -v jq >/dev/null 2>&1; then
   log 2026-01-01T00:00:00Z HOLD s1 7 'grep "a b" c' 'no rule' >/dev/null
   op_check "log line with quotes is valid JSON" 'grep "a b" c' "$(jq -r .subject "$OP_TMP/operator-log.jsonl" 2>/dev/null || true)"
 
+  # A stalled agent on a prompt the operator may not approve must receive no keys.
+  eval "$(op_function age_seconds)"; eval "$(op_function on_agent)"; eval "$(op_function approve)"
+  eval "$(op_function nudge)"; eval "$(op_function operator_tick)"
+  # shellcheck disable=SC2034
+  FLEET="$OP_TMP/fleet.json" STALL_SECONDS=300
+  printf '%s' '{"agents":[{"surface_id":"a","workspace":"workspace:1","surface":"surface:2","task_id":"7","status":"BUILDING","last_seen":"2020-01-01T00:00:00Z"}]}' > "$FLEET"
+  cmux() { case "$1" in read-screen) printf '%s\n' "$OP_SCREEN" ;; *) echo "$*" >> "$OP_TMP/keys" ;; esac; }
+  op_tick() { OP_SCREEN="$1"; : > "$OP_TMP/keys"; operator_tick >/dev/null; cat "$OP_TMP/keys"; }
+  op_check "stalled on an unapproved prompt: no keys sent" '' "$(op_tick $'Do you want to run `rm -rf x`?\n❯ 1. Yes\n  2. No')"
+  op_check "stalled on an unreadable prompt: no keys sent" '' "$(op_tick $'Something new\n❯ 1. Yes\n  2. No')"
+  op_check "stalled on a read-only prompt: approved in its own pane" 'send --workspace workspace:1 --surface surface:2 1' "$(op_tick $'Do you want to run `git log`?\n❯ 1. Yes\n  2. No' | head -1)"
+  op_check "stalled without a prompt: nudged" 2 "$(op_tick 'idle' | wc -l | tr -d ' ')"
+  unset -f cmux
+
   # Background watcher (issue #61): success and timeout must be distinguishable.
   eval "$(op_function wait_for_verdicts)"
   printf 'VERDICT: old\nVERDICT: a\nVERDICT: b\n' > "$OP_TMP/h.md"

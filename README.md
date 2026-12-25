@@ -75,6 +75,10 @@ npx ay-framework --global --yes                  # Claude Code, global, no promp
 npx ay-framework --local --runtime=cursor        # Cursor, this project only
 ```
 
+The installer never installs global packages on its own. It offers two optional tools
+([see below](#requirements)) and defaults to no; use `--with-extras` or `--no-extras` to
+answer in advance.
+
 Or clone and run setup:
 
 ```bash
@@ -503,6 +507,14 @@ All docs are self-contained HTML — no build step, no dependencies, no network 
 - **Claude Code** (any version)
 - **Git** (for tracking coordination)
 - **Node.js 18+** (only for the `npx` install path -- bash `./setup` works without it)
+
+Optional dependencies:
+
+| Tool | Used for | Install |
+|:-----|:---------|:--------|
+| Playwright | `/self-test` and `/review-pack` | `npm install -g playwright && playwright install chromium` |
+| sheal | Session retrospectives and learning capture | `npm install -g sheal` |
+| opensrc | Reading the source code of any package | `npm install -g opensrc` |
 
 Works on **macOS**, **Linux**, and **Windows** (Git Bash / WSL).
 

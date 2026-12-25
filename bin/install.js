@@ -89,6 +89,28 @@ function fileExists(p) {
   }
 }
 
+// Optional companions. Never installed without an explicit yes (prompt or --with-extras).
+const OPTIONAL_TOOLS = [
+  { name: "sheal", purpose: "session retrospectives and learning capture" },
+  { name: "opensrc", purpose: "read the source code of any package" },
+];
+
+function commandExists(name) {
+  const { spawnSync } = require("child_process");
+  const finder = process.platform === "win32" ? "where" : "which";
+  return spawnSync(finder, [name], { stdio: "ignore" }).status === 0;
+}
+
+function hasPlaywright(targetRoot) {
+  if (commandExists("playwright")) return true;
+  try {
+    require.resolve("playwright/package.json", { paths: [targetRoot, __dirname] });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function readFileOr(p, fallback) {
   try {
     return fs.readFileSync(p, "utf-8");
@@ -421,6 +443,10 @@ async function main() {
   const flagGlobal = args.includes("--global");
   const flagLocal = args.includes("--local");
   const flagYes = args.includes("--yes") || args.includes("-y");
+  // true/false once decided; null means nobody was asked yet. --no-extras wins.
+  let extras = null;
+  if (args.includes("--with-extras")) extras = true;
+  if (args.includes("--no-extras")) extras = false;
 
   printHeader();
 
@@ -481,6 +507,15 @@ async function main() {
     const hooksAnswer = await ask(rl, "  Install hooks? [Y/n]: ");
     if (hooksAnswer.toLowerCase() === "n") installHooks = false;
 
+    const missingTools = OPTIONAL_TOOLS.filter((t) => !commandExists(t.name));
+    if (extras === null && missingTools.length > 0) {
+      print("");
+      print("  ay-framework works best with these optional tools (global npm packages):");
+      for (const t of missingTools) print("    - " + t.name.padEnd(8) + " " + t.purpose);
+      const extrasAnswer = await ask(rl, "  Install them now? [y/N]: ");
+      extras = /^y(es)?$/i.test(extrasAnswer);
+    }
+
     rl.close();
   }
 
@@ -491,37 +526,21 @@ async function main() {
   // Run install
   const actions = install(targetRoot, runtime, installHooks);
 
-  // Install opensrc (source code reader)
-  try {
-    const { execSync } = require("child_process");
-    execSync("which opensrc 2>/dev/null || where opensrc 2>nul", { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] });
-    actions.push("opensrc -- already installed");
-  } catch {
-    try {
-      const { execSync } = require("child_process");
-      print("  Installing opensrc (source code reader)...");
-      execSync("npm install -g opensrc", { stdio: "pipe" });
-      actions.push("opensrc -- installed globally");
-    } catch {
-      actions.push("opensrc -- install manually: npm install -g opensrc");
-    }
-  }
-
-  // Install sheal
-  try {
-    const { execSync } = require("child_process");
-    const shealCheck = execSync("which sheal 2>/dev/null || where sheal 2>nul", { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] }).trim();
-    if (shealCheck) {
-      actions.push("sheal -- already installed");
-    }
-  } catch {
-    try {
-      const { execSync } = require("child_process");
-      print("  Installing sheal (session intelligence)...");
-      execSync("npm install -g sheal", { stdio: "pipe" });
-      actions.push("sheal -- installed globally");
-    } catch {
-      actions.push("sheal -- install manually: npm install -g sheal");
+  // Optional global tools: only ever installed with explicit consent.
+  if (extras === null) extras = false; // non-interactive without a flag
+  for (const tool of OPTIONAL_TOOLS) {
+    if (commandExists(tool.name)) {
+      actions.push(tool.name + " -- already installed");
+    } else if (extras) {
+      print("  Installing " + tool.name + " (" + tool.purpose + ")...");
+      try {
+        require("child_process").execSync("npm install -g " + tool.name, { stdio: "pipe" });
+        actions.push(tool.name + " -- installed globally");
+      } catch {
+        actions.push(tool.name + " -- install failed, run: npm install -g " + tool.name);
+      }
+    } else {
+      actions.push(tool.name + " -- optional, not installed (npm install -g " + tool.name + ")");
     }
   }
 
@@ -533,6 +552,11 @@ async function main() {
     print("    + " + action);
   }
   print("");
+  if (!hasPlaywright(targetRoot)) {
+    print("  ! Playwright not found -- /self-test and /review-pack need it.");
+    print("    Run: npm install -g playwright && playwright install chromium");
+    print("");
+  }
   print("  ─────────────────────────────────────────────────────");
   print("  How it works:");
   print("");

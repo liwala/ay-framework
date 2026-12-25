@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # AY Framework -- Bash installer
-# Usage: ./setup [--global|--local] [--yes] [--team required|optional]
+# Usage: ./setup [--global|--local] [--yes] [--with-extras|--no-extras] [--team required|optional]
 #
 # Install paths:
 #   --global: ~/.claude/ (available in all projects)
@@ -61,19 +61,24 @@ get_home_dir() {
 INSTALL_MODE=""
 AUTO_YES=false
 TEAM_MODE=""
+EXTRAS=""   # yes | no | "" (not decided)
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --global) INSTALL_MODE="global"; shift ;;
     --local)  INSTALL_MODE="local"; shift ;;
     --yes|-y) AUTO_YES=true; shift ;;
+    --with-extras) EXTRAS=yes; shift ;;
+    --no-extras)   EXTRAS=no; shift ;;
     --team)   TEAM_MODE="${2:-}"; shift 2 ;;
     --help|-h)
-      echo "Usage: ./setup [--global|--local] [--yes] [--team required|optional]"
+      echo "Usage: ./setup [--global|--local] [--yes] [--with-extras|--no-extras] [--team required|optional]"
       echo ""
       echo "  --global    Install to ~/.claude/ (all projects)"
       echo "  --local     Install to ./.claude/ (this project only)"
       echo "  --yes       Skip prompts (default: global)"
+      echo "  --with-extras  Also install sheal and opensrc globally (npm install -g)"
+      echo "  --no-extras    Never offer the optional tools"
       echo "  --team MODE Bootstrap team mode (required or optional)"
       exit 0
       ;;
@@ -263,31 +268,39 @@ if [[ -f "$AYF_BIN" ]]; then
   fi
 fi
 
-# ── Install opensrc (source code reader for agents) ─────────────────────────
+# ── Optional tools (installed only with explicit consent) ───────────────────
 
-if command -v npm &>/dev/null; then
-  if command -v opensrc &>/dev/null; then
-    info "opensrc already installed -- skipped"
+missing_tools=()
+for tool in sheal opensrc; do
+  if command -v "$tool" &>/dev/null; then
+    info "$tool already installed -- skipped"
   else
-    info "Installing opensrc (source code reader)..."
-    npm install -g opensrc 2>/dev/null && ok "opensrc installed" || warn "opensrc install failed -- install manually: npm install -g opensrc"
+    missing_tools+=("$tool")
   fi
+done
+
+if [[ "${#missing_tools[@]}" -gt 0 ]]; then
+  if [[ -z "$EXTRAS" ]] && [[ "$AUTO_YES" != true ]] && [[ -t 0 ]]; then
+    echo ""
+    echo "  Optional tools (global npm packages): ${missing_tools[*]}"
+    echo "    sheal   -- session retrospectives and learning capture"
+    echo "    opensrc -- read the source code of any package"
+    read -r -p "  Install them now? [y/N]: " answer || answer=""
+    case "$answer" in y|Y|yes|YES|Yes) EXTRAS=yes ;; esac
+  fi
+  for tool in "${missing_tools[@]}"; do
+    if [[ "$EXTRAS" == yes ]] && command -v npm &>/dev/null; then
+      npm install -g "$tool" 2>/dev/null && ok "$tool installed globally" \
+        || warn "$tool install failed -- install manually: npm install -g $tool"
+    else
+      info "$tool is optional, not installed (npm install -g $tool)"
+    fi
+  done
 fi
 
-# ── Install sheal (session intelligence) ────────────────────────────────────
-
-if command -v npm &>/dev/null; then
-  if command -v sheal &>/dev/null; then
-    info "sheal already installed -- skipped"
-  else
-    info "Installing sheal (session intelligence)..."
-    npm install -g sheal 2>/dev/null && ok "sheal installed globally" || {
-      # Try without global if permissions fail
-      npm install sheal 2>/dev/null && ok "sheal installed locally" || warn "sheal install failed -- install manually: npm install -g sheal"
-    }
-  fi
-else
-  info "npm not found -- skip sheal install (optional: npm install -g sheal)"
+if ! command -v playwright &>/dev/null && [[ ! -d "$PROJECT_DIR/node_modules/playwright" ]]; then
+  warn "Playwright not found -- /self-test and /review-pack need it."
+  echo "      Run: npm install -g playwright && playwright install chromium"
 fi
 
 # ── Team mode ───────────────────────────────────────────────────────────────

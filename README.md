@@ -26,9 +26,7 @@
 
 ## What is this?
 
-AY Framework gives Claude Code a **structured brain** for building software. Instead of ad-hoc prompting, your AI agent follows a disciplined cycle: plan the work, build it, review it, test it, ship it -- with you approving only two things: **the plan** and **the code**.
-
-Everything else is autonomous.
+AY Framework gives Claude Code a **structured brain** for building software. Instead of ad-hoc prompting, your AI agent follows a disciplined cycle: plan the work, build it, review it, test it, ship it. You approve **the plan** and review **the code**.
 
 ```
   You say: "Build a user authentication system"
@@ -93,11 +91,27 @@ cd ~/.claude/skills/ay-framework && ./setup
 3. Installs 6 modes, 27 commands, tracking layer, templates, hooks
 4. Creates `.ay/` directory for framework operational state
 
-**After install**, open Claude Code and say:
+## First run
 
-> "I want to build [describe your project]"
+Open Claude Code in your project and type:
 
-Claude analyzes your codebase (or asks questions if empty), generates agents and tasks, and the `/go` cycle begins.
+```
+/go
+```
+
+In a new project `/go` first looks at your code (or asks three questions if the repo is
+empty) and proposes agents and tasks. After that, each `/go` takes the next ready task
+from plan to tested code.
+
+### Two ways to run it
+
+| | Minimal | Full fleet |
+|:--|:--------|:-----------|
+| **What you get** | `/go` on one project, one agent at a time | Parallel agents with `/spawn`, supervised by `/operator` |
+| **You do** | Approve the plan, review the code, answer permission prompts and `[human-verify]` / `[decision]` steps | The same, plus prompts the operator may not approve |
+| **Needs** | Claude Code and Git | Also **cmux** and `jq`; Playwright for `/self-test` and `/review-pack` |
+
+Start with Minimal. Nothing in Full fleet is needed to use `/go`.
 
 <br/>
 
@@ -131,7 +145,7 @@ Claude analyzes your codebase (or asks questions if empty), generates agents and
 
 ### The /go Cycle
 
-The main command. Fully autonomous except for **two human gates**.
+The main command, with **two human gates**.
 
 ```
   OBSERVE ---- check for paused session, read BOARD, check locks
@@ -158,7 +172,8 @@ The main command. Fully autonomous except for **two human gates**.
   UNLOCK ----- update tracking, delete lock, commit
 ```
 
-**Human does two things: approve the plan, review the code.** Everything else is autonomous.
+Between the gates the agent works on its own, stopping only for permission prompts, steps
+that need you, or a fix that fails three times.
 
 <br/>
 
@@ -198,7 +213,7 @@ ayf add agent web-builder apps/web/
 
 | Command | What it does |
 |:--------|:-------------|
-| **`/go`** | **Full autonomous cycle** -- the main one |
+| **`/go`** | **Full build cycle** -- the main one |
 | `/goal <objective>` | Sustained all-day work: decompose one objective into tasks, work them back-to-back |
 | `/plan N` | Plan task N with full research |
 | `/plan-review N` | Compound plan review: CEO-scope > design sanity > engineering, one human gate |
@@ -221,12 +236,13 @@ ayf add agent web-builder apps/web/
 | `/audit` | Security + performance + quality audit with severity report |
 | `/explain` | Explain code, architecture, or generate documentation |
 | `/refactor` | Safe refactoring with tests passing before and after |
-| `/spawn` | Launch sub-agents in isolated cmux workspaces |
+| `/spawn` | Launch a parallel agent in its own workspace (requires cmux) |
+| `/operator` | Supervise running agents: approve read-only prompts, nudge stalled ones (requires cmux) |
 | `/ayf-brain` | Search learnings + DECISIONS + HANDOFFS (SQLite FTS) |
 | `/ayf-lint` | Warn when `CLAUDE.md` exceeds its size budget |
 | `/context-router` | Detect session signals and surface the right command |
 
-**27 commands that cover what others need 66+ for.** Each command is a compound workflow, not a single action.
+Each command is a compound workflow, not a single action.
 
 ### Tracking
 
@@ -331,150 +347,6 @@ your-project/
     skills/                    #   Domain knowledge packs
     hooks/                     #   Optimization hooks
 ```
-
-<br/>
-
-## What AY Framework has that gstack doesn't
-
-[gstack](https://github.com/garrytan/gstack) by Garry Tan is excellent for single-agent workflows -- code review, QA, shipping. AY Framework builds on that foundation and adds everything needed for **multi-agent project lifecycles**.
-
-### Multi-Agent Swarm with Scoped Ownership
-
-gstack runs one agent at a time with different skills. AY Framework runs **multiple agents in parallel**, each owning specific directories. A `frontend-builder` never touches `packages/api/`. A `db-architect` never writes React components. Scope boundaries prevent conflicts automatically.
-
-### Task Dependency Graph
-
-No task system in gstack. AY Framework has **dependency-ordered task files** with a full pipeline:
-
-```
-Task 01 (Foundation) ──> Task 02 (Schema) ──> Task 06 (Services) ──> Task 07 (CLI)
-                    └──> Task 03 (Clients) ──┘                  └──> Task 08 (MCP)
-                    └──> Task 09 (Web Auth) ──> Task 10 (UI)
-```
-
-Tasks have clear inputs, outputs, verification criteria, and unblock relationships. Agents self-organize via the dependency graph -- no coordinator needed.
-
-### File-Based Coordination Layer
-
-```
-.ay/tracking/
-  BOARD.md       -- who is doing what (kanban)
-  locks/         -- mutex: task-03.lock means "taken by api-builder"
-  HANDOFFS.md    -- async messages between agents
-  DECISIONS.md   -- architecture decision records
-  BLOCKERS.md    -- what is stuck and who owns it
-  METRICS.md     -- velocity tracking
-```
-
-gstack has learnings. AY Framework has a full coordination protocol: lock before build, write handoffs, update the board, log decisions.
-
-### Human-in-the-Loop Gates
-
-gstack skills run autonomously. AY Framework's `/go` cycle has **two mandatory human gates**:
-
-1. **Plan approval** -- Claude presents the plan, you say "go" or "change X"
-2. **Code review** -- Claude presents the output, you say "ship" or "fix X"
-
-Everything between the gates is autonomous. You control the what, Claude handles the how.
-
-### First Contact Protocol
-
-gstack lists available skills. AY Framework **analyzes your codebase** on first run:
-
-- Detects language, framework, tech stack
-- Maps directory structure
-- Reads git history for contributors
-- Proposes agents tailored to your project
-- Generates initial task breakdown
-
-For empty repos, it asks three questions and scaffolds everything.
-
-### Plan Verification (8 Dimensions)
-
-Before any build starts, the plan is verified across 8 dimensions:
-
-1. **Requirement coverage** -- every objective maps to a step
-2. **Task atomicity** -- no step creates more than 5 files
-3. **Dependency ordering** -- no forward references
-4. **File scope** -- all files within agent's scope
-5. **Test mapping** -- every requirement has a test
-6. **Context fit** -- plan folder under 2000 lines
-7. **Gap detection** -- no missing exports or error handling
-8. **Rules compliance** -- all universal rules present
-
-If any dimension fails, the plan is fixed before execution.
-
-### Self-Learning via Diff-from-Plan
-
-After every task, Claude compares what was planned vs what was actually built. Deviations are logged with reasons, impacts, and learnings. These compound across sessions -- future agents inherit the knowledge.
-
-### Full Comparison
-
-| Feature | gstack | ay-framework |
-|:--------|:-------|:-------------|
-| Agent model | Single agent, skill switching | Multi-agent swarm, scoped ownership |
-| Coordination | None | BOARD + locks + HANDOFFS |
-| Task system | None | Dependency graph with ordered tasks |
-| Human gates | None | Plan approval + code review |
-| First contact | Lists skills | Analyzes codebase, generates setup |
-| Plan quality | None | 8-dimension verification |
-| Learning | Learnings file | Diff-from-plan + retro + learnings |
-| Session handoff | None | /pause + /continue with full context |
-| Retro | Basic retro skill | Data-driven: git metrics, JSON trends |
-| Deployment | /ship skill | Full checklist + rollback + monitoring |
-| CLI | None | ayf init, scan, status, doctor, upgrade, release, add agent/skill/task |
-| Team mode | Hook-based enforcement | Hook-based + CLAUDE.md injection |
-
-Both tools are complementary. You can use gstack's `/review` and `/qa` alongside AY Framework's lifecycle management.
-
-<br/>
-
-## What AY Framework has that GSD doesn't
-
-[Get Shit Done](https://github.com/gsd-build/get-shit-done) (GSD) is a great collection of 66 commands across 15 runtimes. AY Framework takes a different approach -- fewer commands, deeper architecture.
-
-### Structured Build Lifecycle vs Command Library
-
-GSD gives you 66 individual commands (`/gsd-add-tests`, `/gsd-refactor`, `/gsd-debug`, etc.). Each runs independently. AY Framework gives you **one cycle** (`/go`) that chains planning, building, reviewing, testing, and learning into a single autonomous loop. The 27 commands exist to control that cycle, not to be used in isolation.
-
-### Multi-Agent Architecture vs Single-Agent Commands
-
-GSD commands run in one agent context. AY Framework creates **scoped agents** -- each owns specific directories, loads specific skills, and coordinates with other agents via file-based locks and handoffs. Two agents can work on different parts of the codebase simultaneously without conflicts.
-
-### Task Dependency Graph
-
-GSD has no task system. AY Framework manages **dependency-ordered tasks** with a pipeline board. Tasks have explicit dependencies, verification criteria, and unblock relationships. The framework knows task 06 can't start until tasks 02, 03, 04, and 05 are done.
-
-### Plan-Before-Build with Verification
-
-GSD commands execute immediately. AY Framework **plans first**: researches the task, gathers API docs, creates a plan folder with sequence, rules, tests, and schema files. Then verifies the plan across 8 dimensions before a single line of code is written. You approve the plan before build starts.
-
-### .ay/ Operational State
-
-GSD installs commands and that's it -- no persistent state between sessions. AY Framework maintains `.ay/` with tracking (BOARD, HANDOFFS, locks), plans, retros, tasks, learnings, and session snapshots. Context carries across sessions. Pick up exactly where you left off with `/continue`.
-
-### Data-Driven Retrospectives
-
-GSD has no retro system. AY Framework's **RETRO mode** computes metrics from git history -- commits, files changed, test ratio, health score, blockers hit, deviations from plan. Outputs both JSON (for trend tracking) and markdown (for humans). Compares against previous retros to show improvement or regression.
-
-### Comparison Table
-
-| Feature | GSD | ay-framework |
-|:--------|:----|:-------------|
-| Commands | 66 individual commands | 27 compound commands (each replaces 3-5) |
-| Architecture | Flat command library | 7-layer swarm (router > mode > agent > task > skill > tracking > state) |
-| Agent model | Single agent | Multi-agent with scoped ownership |
-| Task management | None | Dependency graph + pipeline board |
-| Planning | None (execute immediately) | Plan folder + 8-dimension verification |
-| Human gates | None | Plan approval + code review |
-| State persistence | None | .ay/ with tracking, plans, retros, learnings |
-| Session handoff | None | /pause + /continue with full context |
-| Coordination | None | Locks + HANDOFFS + BOARD |
-| Retro | None | Git-based metrics, JSON trends |
-| First contact | Lists commands | Analyzes codebase, generates agents + tasks |
-| Runtime support | 15 runtimes | 6 runtimes (Claude, Cursor, Windsurf, Codex, Trae, Kiro) |
-
-AY Framework covers the same breadth with fewer, smarter commands -- and adds depth that flat command libraries can't match.
 
 <br/>
 

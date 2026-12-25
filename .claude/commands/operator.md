@@ -43,9 +43,15 @@ tick and log it. Silence beats a wrong approval.
 ```json
 { "version": 1, "updated_at": "<iso>",
   "agents": [ { "surface_id": "core-platform-81", "task_id": "81",
-               "status": "BUILDING", "last_seen": "<iso>",
-               "current_task": "..." } ] }
+               "workspace": "workspace:9", "surface": "surface:52",
+               "session_id": "<uuid>",
+               "status": "BUILDING", "last_seen": "<iso>" } ] }
 ```
+
+`workspace` and `surface` say where the agent runs, `session_id` which transcript is
+its own. Entries are written by `register` (see **Spawning sub-agents**) and kept
+current by the `fleet-heartbeat.sh` hook, so read this file instead of scanning
+workspaces to find an agent.
 
 Statuses: `IDLE`, `PLANNING`, `BUILDING`, `STALLED`, `BLOCKED`, `DONE`.
 
@@ -128,6 +134,13 @@ age_seconds() {
   [ -n "$t" ] && echo $(( $(date -u +%s) - t )) || echo 0
 }
 
+# on_agent <cmux-verb> [args...] -- address the current agent (WS, and SURF for a split)
+on_agent() {
+  local verb="$1"; shift
+  if [ -n "$SURF" ]; then cmux "$verb" --workspace "$WS" --surface "$SURF" "$@"
+  else cmux "$verb" --workspace "$WS" "$@"; fi
+}
+
 # ── one tick ──────────────────────────────────────────────────────────────
 operator_tick() {
   local ts; ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -135,6 +148,8 @@ operator_tick() {
 
   jq -c '.agents[]' "$FLEET" | while read -r a; do
     sid=$(echo "$a"    | jq -r '.surface_id')
+    WS=$(echo "$a"     | jq -r '.workspace // .surface_id')
+    SURF=$(echo "$a"   | jq -r '.surface // empty')
     status=$(echo "$a" | jq -r '.status')
     task=$(echo "$a"   | jq -r '.task_id // "-"')
     seen=$(echo "$a"   | jq -r '.last_seen // empty')
@@ -152,7 +167,7 @@ operator_tick() {
       PLANNING|BUILDING)
         # Healthy but may be paused on a permission prompt. Auto-approve ONLY
         # if a read-only allow rule matches; never touch deny/unmatched.
-        screen=$(cmux read-screen --workspace "$sid" --lines 25 2>/dev/null) || continue
+        screen=$(on_agent read-screen --lines 25 2>/dev/null) || continue
         cmd=$(extract_pending_command "$screen")     # the command being asked about
         [ -z "$cmd" ] && continue
         case "$(decide "$cmd")" in
@@ -164,7 +179,7 @@ operator_tick() {
       STALLED)
         # First see if it is stuck on an approvable prompt; if so, approve and
         # that unblocks it. Otherwise send a gentle nudge to continue.
-        screen=$(cmux read-screen --workspace "$sid" --lines 40 2>/dev/null) || continue
+        screen=$(on_agent read-screen --lines 40 2>/dev/null) || continue
         cmd=$(extract_pending_command "$screen")
         if [ -n "$cmd" ] && [ "$(decide "$cmd")" = allow ]; then
           approve "$sid" "$cmd" "$ts" "$task"
@@ -175,7 +190,7 @@ operator_tick() {
       BLOCKED)
         # The operator does NOT auto-unblock. Escalate to a human, once.
         log "$ts" BLOCKED "$sid" "$task" "agent blocked" "escalating to human"
-        cmux notify --workspace "$sid" \
+        cmux notify --workspace "$WS" \
           --title "Operator: task $task BLOCKED" \
           --body "Needs human input -- see .ay/tracking/BLOCKERS.md" 2>/dev/null || true ;;
     esac
@@ -184,16 +199,16 @@ operator_tick() {
 
 # approve a pending prompt on a surface (send the affirmative option, then Enter)
 approve() {  # <sid> <cmd> <ts> <task_id>
-  cmux send     --workspace "$1" "1"       2>/dev/null   # "1) Yes / allow"
-  cmux send-key --workspace "$1" enter     2>/dev/null
+  on_agent send     "1"       2>/dev/null   # "1) Yes / allow"
+  on_agent send-key enter     2>/dev/null
   log "$3" APPROVE "$1" "$4" "$2" "matched allow rule"
 }
 
 # nudge a stalled agent back into motion (no work is done for it)
 nudge() {    # <sid> <task> <ts>
-  cmux send     --workspace "$1" \
+  on_agent send     \
     "You appear stalled on task $2. Re-read your task file and continue, or write a BLOCKER if truly stuck." 2>/dev/null
-  cmux send-key --workspace "$1" enter 2>/dev/null
+  on_agent send-key enter 2>/dev/null
   log "$3" NUDGE "$1" "$2" "stall nudge" "sent continue"
 }
 
@@ -219,6 +234,38 @@ done
 Use `extract_pending_command` and `decide` exactly as written. When the first prints
 nothing, there is no prompt it can identify with certainty: leave the surface for the
 human and never work out a command by eye to approve it.
+
+## Spawning sub-agents: splits in this workspace
+
+When the human asks the operator to dispatch reviewers, auditors, QA or build agents,
+start them as **splits of the current workspace**. Load the `cmux` skill first.
+
+- **Not the `Agent` tool:** it holds the operator until the sub-agent returns, so
+  nothing is supervised meanwhile.
+- **Not a new workspace:** use one only for an independent long-running agent with its
+  own project context (that is what `/spawn` does).
+
+```bash
+WORKSPACE=$(cmux current-workspace | grep -oE 'workspace:[0-9]+' | head -1)
+
+spawn_split() {   # <agent-id> <task_id> <prompt>  -> prints the new surface ref
+  local surface sid; sid=$(uuidgen | tr 'A-Z' 'a-z')
+  surface=$(cmux new-split right --workspace "$WORKSPACE" | grep -oE 'surface:[0-9]+' | head -1)
+  [ -n "$surface" ] || { echo "split failed for $1" >&2; return 1; }
+  WS="$WORKSPACE" SURF="$surface"
+  on_agent send "claude --session-id $sid"; on_agent send-key enter
+  for _ in 1 2 3 4 5 6 7 8; do          # poll until Claude is ready, never blind-sleep
+    sleep 2; on_agent read-screen --lines 6 | grep -qE 'for shortcuts|Welcome|❯' && break
+  done
+  on_agent send "$3"; sleep 0.3; on_agent send-key enter
+  bash .claude/hooks/fleet-heartbeat.sh register "$1" "$2" "$WORKSPACE" "$surface" "$sid"
+  echo "$surface"
+}
+```
+
+Watch each split with `read-screen --surface`. When its result is in `HANDOFFS.md`, set
+its status to `DONE` and close the pane:
+`cmux close-surface --workspace "$WORKSPACE" --surface <surface>`.
 
 ## How the loop actually runs
 

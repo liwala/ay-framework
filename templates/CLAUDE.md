@@ -23,7 +23,8 @@ Most agent failures come from **assumptions**, not complexity. Answer first:
    summarize large results, and delegate remaining big reads.
 3. **What am I NOT allowed to do?** → re-read **Build Constraints** below.
 4. **What should I delegate?** → if the output would flood context you won't reuse
-   (logs, searches, big file reads), spawn a subagent.
+   (logs, searches, big file reads), spawn a subagent. Agents that run in parallel go
+   in a cmux split of the current workspace, not in new workspaces.
 
 **Verify, never assume.** Read a file back after writing it; check exit codes, not
 just that a command ran; run the test; re-read source before acting; search all

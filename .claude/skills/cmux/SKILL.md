@@ -42,6 +42,20 @@ cmux list-workspaces   # list every workspace (alias for `cmux workspace list`)
   Parse the `workspace:N` **ref** from column 1 — that ref is what every other command
   takes via `--workspace`.
 
+## Split or new workspace?
+
+- **Sub-agents** (reviewers, auditors, QA, helpers for the current work): split the
+  current workspace. All the work stays visible in one place and the pane goes away with
+  the agent.
+
+  ```bash
+  cmux new-split right --workspace "$WS"                      # or: down
+  cmux send     --workspace "$WS" --surface "$SURFACE" "..."  # address the pane
+  cmux close-surface --workspace "$WS" --surface "$SURFACE"   # when it is finished
+  ```
+- **Independent long-running agents** with their own project context (`/spawn`): a new
+  workspace, as below.
+
 ## 2. Launch an agent in a new workspace
 
 Spawn a workspace that boots straight into Claude with `--command 'claude'`. Use
@@ -234,13 +248,15 @@ cmux close-workspace --workspace "$WS"
 | Charcoal | Task done, workspace archived |
 | Purple | The conductor (orchestrating) session |
 
-## Command quick-reference (all verified)
+## Command quick-reference
 
 | Need | Command |
 |---|---|
 | Is cmux up? | `cmux ping` → `PONG` |
 | List workspaces | `cmux list-workspaces` |
 | Spawn agent | `cmux new-workspace --name <n> --cwd <dir> --command 'claude' --focus false` |
+| Split for a sub-agent | `cmux new-split right --workspace <ws>` |
+| Close a split | `cmux close-surface --workspace <ws> --surface <surface>` |
 | Type a prompt | `cmux send --workspace <ws> "<text>"` |
 | Submit it | `cmux send-key --workspace <ws> enter` |
 | Read agent screen | `cmux read-screen --workspace <ws> --lines <n>` |

@@ -156,6 +156,9 @@ Each agent owns specific directories and NEVER writes outside its scope. Agent f
 in `.claude/agents/` declare: scope (dirs owned), skills (2–3 packs), shared-file
 protocol, and handoff protocol.
 
+For security, enforcement or legal-domain work choose Opus: stricter models (seen with
+Fable 5) can switch model mid-session on such topics. Check the model actually in use.
+
 ## Working With the Human
 
 The human tests by running the app, not reading diffs. So: ship working software;

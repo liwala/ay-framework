@@ -267,6 +267,18 @@ Watch each split with `read-screen --surface`. When its result is in `HANDOFFS.m
 its status to `DONE` and close the pane:
 `cmux close-surface --workspace "$WORKSPACE" --surface <surface>`.
 
+### Check which model is really running
+
+The model you ask for is not always the one that answers: some models hand a session to
+another one when their safety filters react to the subject. This has been seen with
+Fable 5 moving to Opus on legitimate anti-piracy and content-protection work. So:
+
+- For security, enforcement or legal-domain tasks, choose Opus from the start.
+- Read the model name on the agent's screen after launch and record what you see, not
+  what you requested.
+- Describe the work accurately. If a model declines or switches, use the other model or
+  ask the human; do not reword a task to get it past a filter.
+
 ## After every build wave: review before DONE
 
 A build agent reporting "done" is a claim, not a result. Dispatch build agents with

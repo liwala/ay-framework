@@ -345,6 +345,13 @@ what the operator approved, nudged, or escalated:
 jq -r 'select(.action=="APPROVE") | "\(.ts) \(.surface) \(.task_id) \(.subject)"' .ay/operator-log.jsonl
 ```
 
+## Its own context
+
+At 70% context the operator finishes the tick, then runs `/compact`; the fleet state is on
+disk, so nothing is lost. An operator or monitor session does light work and can run closer
+to the limit than a builder: start it with its own threshold, for example
+`AYF_CONTEXT_THRESHOLD=95 claude`.
+
 ## Report each tick
 
 Print a one-line summary so a watching human sees the operator is alive:

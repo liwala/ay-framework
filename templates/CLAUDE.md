@@ -140,12 +140,11 @@ are wired into `.claude/settings.json`:
 - **`fleet-heartbeat.sh`** (PostToolUse) — refreshes this agent's `last_seen` in
   `.ay/fleet.json`; commands call it with `status <STATUS> <task>` at phase changes.
 - **`context-pressure.sh`** (UserPromptSubmit) — reads context-window usage each turn.
-  At ≥60% it advises `/compact`; at **≥ the pause threshold it auto-pauses**: it writes
-  a resumable snapshot to `.ay/tracking/context-snapshot-{ts}.json` (current task id,
-  last completed phase, staged files, timestamp) and prints a `🛑 PAUSED` message with
-  resume instructions — once per session. The threshold is configurable in
-  `.ay/config.json` via `"context_pressure_threshold"` (fraction like `0.8` or a whole
-  percent like `80`; default `0.8`).
+  At ≥70% it advises finishing the step and running `/compact`; at ≥90% it also writes a
+  snapshot to `.ay/tracking/context-snapshot-{ts}.json` once per session (task, phase,
+  staged files) for `/continue`. It never stops a session. Change the 90% with
+  `"context_pressure_threshold"` in `.ay/config.json`, or per session with
+  `AYF_CONTEXT_THRESHOLD` (`0.9` or `90`).
 
 They all degrade gracefully: if they can't read the signal they stay silent and never
 block a prompt or a commit unexpectedly.

@@ -24,7 +24,7 @@ Before beginning **each** phase below, check how full the context window is — 
 `context-pressure.sh` UserPromptSubmit hook surfaces this automatically each turn,
 but also self-check at phase boundaries:
 
-- **≥ 60% full** → finish the current phase, then `/compact` (or `/pause` if mid-BUILD)
+- **≥ 70% full** → finish the current phase, then `/compact` (or `/pause` if mid-BUILD)
   before starting the next one. Summarize large tool results instead of keeping them
   verbatim; delegate remaining big reads to a subagent (see Self-Inventory in CLAUDE.md).
 - **≥ 85% full** → stop now. `/pause` to snapshot state to `.ay/sessions/`, then

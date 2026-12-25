@@ -3,8 +3,11 @@
 #
 # Estimates how full the context window is and warns the human BEFORE the next
 # turn so they can /compact while there is still headroom:
-#   >= 60%  yellow  "⚠ Context at X% — consider /compact before the next phase"
-#   >= 85%  red     "🔴 Context critical — run /compact now or risk losing work"
+#   >= 70%  yellow  finish the current step, write a handoff, then /compact
+#   >= 85%  red     run /compact now
+#   >= 90%  red     the same, plus a state snapshot for /continue (threshold configurable)
+#
+# It runs when a prompt is submitted, so it never interrupts an answer in progress.
 #
 # ADVISORY ONLY: prints to stderr and always exits 0. It never blocks a prompt and
 # never writes to stdout (stdout on UserPromptSubmit is injected into the model's
@@ -101,23 +104,25 @@ find_ay_dir() {
 }
 AY_DIR="$(find_ay_dir || true)"
 
-# --- pause threshold: .ay/config.json key context_pressure_threshold (default 0.8) -
-# Accepts a fraction (0.8) or a whole percent (80); normalizes to an integer percent.
-PAUSE_PCT=80
-if [ -n "$AY_DIR" ] && [ -f "$AY_DIR/config.json" ]; then
-  RAW=""
+# --- snapshot threshold (default 0.9) ----------------------------------------------
+# $AYF_CONTEXT_THRESHOLD sets it for one session, so an operator or monitor can use a
+# different value from the builders; otherwise .ay/config.json context_pressure_threshold.
+# Accepts a fraction (0.9) or a whole percent (90); normalizes to an integer percent.
+PAUSE_PCT=90
+RAW="${AYF_CONTEXT_THRESHOLD:-}"
+if [ -z "$RAW" ] && [ -n "$AY_DIR" ] && [ -f "$AY_DIR/config.json" ]; then
   if command -v jq >/dev/null 2>&1; then
     RAW="$(jq -r '.context_pressure_threshold // empty' "$AY_DIR/config.json" 2>/dev/null || true)"
   fi
   [ -n "$RAW" ] || RAW="$(grep -oE '"context_pressure_threshold"[[:space:]]*:[[:space:]]*[0-9.]+' "$AY_DIR/config.json" 2>/dev/null | grep -oE '[0-9.]+$' | head -1)"
-  if [ -n "$RAW" ]; then
-    PAUSE_PCT="$(awk -v v="$RAW" 'BEGIN{ n=v+0; if (n<=1) n=n*100; printf "%d", n+0.5 }')"
-  fi
 fi
-[ "$PAUSE_PCT" -gt 0 ] 2>/dev/null || PAUSE_PCT=80
+if [ -n "$RAW" ]; then
+  PAUSE_PCT="$(awk -v v="$RAW" 'BEGIN{ n=v+0; if (n<=1) n=n*100; printf "%d", n+0.5 }')"
+fi
+[ "$PAUSE_PCT" -gt 0 ] 2>/dev/null || PAUSE_PCT=90
 
-# --- auto-pause snapshot (task 65) -------------------------------------------------
-# When pressure crosses the pause threshold, write a resumable state snapshot to
+# --- state snapshot (task 65) -------------------------------------------------
+# When pressure crosses the snapshot threshold, write a resumable state snapshot to
 # .ay/tracking/context-snapshot-{ts}.json — once per session (a per-session marker
 # guards against re-writing on every prompt). Sets SNAP_PATH for the caller.
 SNAP_PATH=""
@@ -212,22 +217,18 @@ else
 fi
 
 if [ "$PCT" -ge "$PAUSE_PCT" ]; then
-  # Auto-pause: snapshot state, then tell the human how to resume. Pausing supersedes
-  # the advisory warnings below (they only fire when the threshold is set above 85%).
+  # Save a snapshot, then ask for /compact. Nothing is stopped.
   write_snapshot
-  printf '%s🛑 PAUSED — context at %d%% (>= %d%% threshold, %d/%d tokens)%s\n' \
+  printf '%s🔴 Context at %d%% (>= %d%% threshold, %d/%d tokens) — run /compact now, then carry on%s\n' \
     "$RED" "$PCT" "$PAUSE_PCT" "$TOKENS" "$WINDOW" "$RESET" >&2
   if [ -n "$SNAP_PATH" ]; then
-    printf '   State snapshot: %s\n' "$SNAP_PATH" >&2
-    printf '   Resume: open a fresh session and run /continue (state is preserved), or /compact to keep going.\n' >&2
-  else
-    printf '   Run /compact now or /pause to snapshot manually before you lose work.\n' >&2
+    printf '   State snapshot: %s (or resume from it in a fresh session with /continue)\n' "$SNAP_PATH" >&2
   fi
 elif [ "$PCT" -ge 85 ]; then
   printf '%s🔴 Context critical (%d%% — %d/%d tokens) — run /compact now or risk losing work%s\n' \
     "$RED" "$PCT" "$TOKENS" "$WINDOW" "$RESET" >&2
-elif [ "$PCT" -ge 60 ]; then
-  printf '%s⚠ Context at %d%% (%d/%d tokens) — consider /compact before the next phase%s\n' \
+elif [ "$PCT" -ge 70 ]; then
+  printf '%s⚠ Context at %d%% (%d/%d tokens) — finish this step, write a handoff, then /compact%s\n' \
     "$YELLOW" "$PCT" "$TOKENS" "$WINDOW" "$RESET" >&2
 fi
 

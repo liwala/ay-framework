@@ -167,7 +167,7 @@ else
 fi
 
 echo ""
-echo "Context-pressure auto-pause hook:"
+echo "Context-pressure hook:"
 CP_HOOK="$FRAMEWORK_DIR/hooks/context-pressure.sh"
 if [[ -x "$CP_HOOK" ]]; then
   echo "  PASS  hook is executable"; PASS=$((PASS+1))
@@ -180,13 +180,13 @@ mkdir -p "$CP_TMP/.ay/tracking/locks"
 printf 'task-99\nagent: qa\nsession: cptest\nphase: TEST\n' > "$CP_TMP/.ay/tracking/locks/task-99.lock"
 printf '{"context_pressure_threshold":0.8}\n' > "$CP_TMP/.ay/config.json"
 
-# Over threshold -> snapshot written + PAUSED message, task id resolved by session
+# Over threshold -> snapshot written + /compact advice, task id resolved by session
 CP_OUT="$(cd "$CP_TMP" && CLAUDE_CONTEXT_TOKENS=180000 CLAUDE_CONTEXT_WINDOW=200000 CLAUDE_CODE_SESSION_ID=cptest bash "$CP_HOOK" </dev/null 2>&1 || true)"
 CP_SNAP="$(find "$CP_TMP/.ay/tracking" -name 'context-snapshot-*.json' 2>/dev/null | head -1)"
-if [[ -n "$CP_SNAP" ]] && printf '%s' "$CP_OUT" | grep -q "PAUSED"; then
-  echo "  PASS  over-threshold writes snapshot + prints PAUSED"; PASS=$((PASS+1))
+if [[ -n "$CP_SNAP" ]] && printf '%s' "$CP_OUT" | grep -q "run /compact now"; then
+  echo "  PASS  over-threshold writes snapshot + advises /compact"; PASS=$((PASS+1))
 else
-  echo "  FAIL  over-threshold did not pause/snapshot"; FAIL=$((FAIL+1))
+  echo "  FAIL  over-threshold did not snapshot"; FAIL=$((FAIL+1))
 fi
 
 # Snapshot content: required fields present, session-owned task id + phase resolved
@@ -209,6 +209,21 @@ if find "$CP_TMP2/.ay/tracking" -name 'context-snapshot-*.json' 2>/dev/null | gr
   echo "  FAIL  below-threshold wrote a snapshot"; FAIL=$((FAIL+1))
 else
   echo "  PASS  below-threshold writes no snapshot"; PASS=$((PASS+1))
+fi
+
+# Default levels, without a config file (issue #63)
+rm -f "$CP_TMP2/.ay/config.json"
+cp_level() { ( cd "$CP_TMP2" && env CLAUDE_CONTEXT_WINDOW=100 CLAUDE_CONTEXT_TOKENS="$1" "${2:-X=1}" bash "$CP_HOOK" </dev/null 2>&1 ); }
+CP_BAD=""
+[[ -z "$(cp_level 69)" ]] || CP_BAD="$CP_BAD 69%-not-silent"
+[[ "$(cp_level 70)" == *"finish this step"* ]] || CP_BAD="$CP_BAD 70%-no-warning"
+[[ "$(cp_level 89)" != *"State snapshot"* ]] || CP_BAD="$CP_BAD 89%-snapshot"
+[[ "$(cp_level 91 AYF_CONTEXT_THRESHOLD=95)" != *"State snapshot"* ]] || CP_BAD="$CP_BAD override-ignored"
+[[ "$(cp_level 90)" == *"State snapshot"* ]] || CP_BAD="$CP_BAD 90%-no-snapshot"
+if [[ -z "$CP_BAD" ]]; then
+  echo "  PASS  warns at 70%, snapshots at 90%, threshold can be set per session"; PASS=$((PASS+1))
+else
+  echo "  FAIL  context levels:$CP_BAD"; FAIL=$((FAIL+1))
 fi
 rm -rf "$CP_TMP" "$CP_TMP2"
 

@@ -267,6 +267,24 @@ Watch each split with `read-screen --surface`. When its result is in `HANDOFFS.m
 its status to `DONE` and close the pane:
 `cmux close-surface --workspace "$WORKSPACE" --surface <surface>`.
 
+## After every build wave: review before DONE
+
+A build agent reporting "done" is a claim, not a result. Dispatch build agents with
+`/task-start {N}` or `/go` so they follow the lifecycle, and tell them to stop after BUILD
+and leave the task IN PROGRESS. Then:
+
+1. **Review:** spawn a review agent per cluster of finished tasks, never the agent that
+   wrote the code. It reads the changed files, runs `/verify-done {N}`, and looks for
+   placeholders, missing pieces, type errors and work outside the task's scope.
+2. **QA for P0 tasks:** spawn a QA agent that actually builds, imports or runs the code
+   and its tests.
+3. **Verdict:** each writes a HANDOFF whose `Summary` starts with `VERDICT: PASS` or
+   `VERDICT: FAIL`, with the evidence in `Detail`.
+4. **DONE only on PASS:** then run `/task-done {N}`. On FAIL send the findings back to the
+   build agent and review again; after 3 failed rounds write a BLOCKER and tell the human.
+
+The human still reviews the code and does every push, merge and deploy.
+
 ## Waiting for verdicts
 
 A background watcher must say whether it found what it waited for. Use this one: it exits

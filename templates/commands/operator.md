@@ -267,6 +267,32 @@ Watch each split with `read-screen --surface`. When its result is in `HANDOFFS.m
 its status to `DONE` and close the pane:
 `cmux close-surface --workspace "$WORKSPACE" --surface <surface>`.
 
+## Waiting for verdicts
+
+A background watcher must say whether it found what it waited for. Use this one: it exits
+`0` and prints `found` when enough new verdicts are in, `1` and `timeout` when they are not.
+
+```bash
+# wait_for_verdicts <file> <count> <timeout-seconds> <lines-before> [poll-seconds]
+wait_for_verdicts() {
+  local deadline=$(( $(date +%s) + $3 )) n
+  while :; do
+    n=$(grep -c 'VERDICT:' "$1" 2>/dev/null); n=$(( ${n:-0} - $4 ))
+    [ "$n" -ge "$2" ] && { echo "found $n/$2"; return 0; }
+    [ "$(date +%s)" -ge "$deadline" ] && { echo "timeout $n/$2"; return 1; }
+    sleep "${5:-30}"
+  done
+}
+
+BEFORE=$(grep -c 'VERDICT:' "$AY/tracking/HANDOFFS.md")    # take this BEFORE dispatching
+# ...dispatch 5 agents, then in the background:
+wait_for_verdicts "$AY/tracking/HANDOFFS.md" 5 1500 "$BEFORE"
+```
+
+On `timeout`, read `HANDOFFS.md` anyway, process the verdicts that did land, check the
+missing agents' screens, and start a new watcher. Also read `HANDOFFS.md` on every tick:
+the watcher only shortens the wait, it is not the only way to notice a result.
+
 ## How the loop actually runs
 
 One `operator_tick` is the unit of work. Two ways to make it "never stop":

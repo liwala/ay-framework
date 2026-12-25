@@ -330,6 +330,13 @@ if command -v jq >/dev/null 2>&1; then
   done
   log 2026-01-01T00:00:00Z HOLD s1 7 'grep "a b" c' 'no rule' >/dev/null
   op_check "log line with quotes is valid JSON" 'grep "a b" c' "$(jq -r .subject "$OP_TMP/operator-log.jsonl" 2>/dev/null || true)"
+
+  # Background watcher (issue #61): success and timeout must be distinguishable.
+  eval "$(op_function wait_for_verdicts)"
+  printf 'VERDICT: old\nVERDICT: a\nVERDICT: b\n' > "$OP_TMP/h.md"
+  op_check "watcher: enough new verdicts" 'found 2/2 exit 0' "$(wait_for_verdicts "$OP_TMP/h.md" 2 0 1 0 | tr '\n' ' '; echo "exit ${PIPESTATUS[0]}")"
+  op_check "watcher: timeout exits non-zero" 'timeout 2/3 exit 1' "$(wait_for_verdicts "$OP_TMP/h.md" 3 0 1 0 | tr '\n' ' '; echo "exit ${PIPESTATUS[0]}")"
+  op_check "watcher: missing file times out" 'timeout 0/1 exit 1' "$(wait_for_verdicts "$OP_TMP/none.md" 1 0 0 0 | tr '\n' ' '; echo "exit ${PIPESTATUS[0]}")"
   rm -rf "$OP_TMP"
 else
   echo "  WARN  jq absent — skipped operator parsing checks"; WARN=$((WARN+1))

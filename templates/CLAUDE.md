@@ -54,6 +54,7 @@ writing**:
 | `.ay/tracking/BOARD.md` | Kanban — source of truth for task status |
 | `.ay/tracking/HANDOFFS.md` | Async agent-to-agent messages (schema-validated) |
 | `.ay/tracking/BLOCKERS.md` | What is stuck and why |
+| `.ay/fleet.json` | Agent registry — workspace, session id, status, `last_seen` |
 | `.ay/tracking/AGENTS-LOG.md` | Append-only activity log |
 
 Read-only references (don't restate them here): `.ay/tasks/`, `.ay/plans/`,
@@ -135,6 +136,8 @@ are wired into `.claude/settings.json`:
   and runs the scope fence on staged files. `AYF_SCOPE_FENCE=block` stops out-of-scope
   commits (`warn` is the default, `off` disables it); `AYF_SCOPE_STRICT=1` also stops
   commits for tasks that declare no scope.
+- **`fleet-heartbeat.sh`** (PostToolUse) — refreshes this agent's `last_seen` in
+  `.ay/fleet.json`; commands call it with `status <STATUS> <task>` at phase changes.
 - **`context-pressure.sh`** (UserPromptSubmit) — reads context-window usage each turn.
   At ≥60% it advises `/compact`; at **≥ the pause threshold it auto-pauses**: it writes
   a resumable snapshot to `.ay/tracking/context-snapshot-{ts}.json` (current task id,
@@ -143,7 +146,7 @@ are wired into `.claude/settings.json`:
   `.ay/config.json` via `"context_pressure_threshold"` (fraction like `0.8` or a whole
   percent like `80`; default `0.8`).
 
-All three degrade gracefully: if they can't read the signal they stay silent and never
+They all degrade gracefully: if they can't read the signal they stay silent and never
 block a prompt or a commit unexpectedly.
 
 ## Agents

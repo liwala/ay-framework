@@ -52,6 +52,7 @@ Read `.ay/tracking/BOARD.md`. Verify all dependencies for this task are DONE.
    session: {session-id}
    ```
 2. Update `.ay/tracking/BOARD.md`: set task status to IN PROGRESS.
+3. Run `bash .claude/hooks/fleet-heartbeat.sh status BUILDING {N}` (keeps `.ay/fleet.json` current).
 
 ## Step 5: Load Build Context
 

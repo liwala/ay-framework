@@ -92,6 +92,8 @@ whether `.ay/state.json` exists.
    session: {session-id}
    ```
 2. Update `.ay/tracking/BOARD.md`: move task status from READY to IN PROGRESS.
+3. Record the phase in `.ay/fleet.json`: `bash .claude/hooks/fleet-heartbeat.sh status PLANNING {N}`.
+   From here the PostToolUse hook keeps `last_seen` current on its own.
 
 ## Phase 3: PLAN
 
@@ -179,7 +181,8 @@ Do NOT proceed without explicit human approval.
 
 ## Phase 6: BUILD
 
-Follow the sequence from `.ay/plans/task-{N}/sequence.md` step by step.
+First run `bash .claude/hooks/fleet-heartbeat.sh status BUILDING {N}`, then follow the
+sequence from `.ay/plans/task-{N}/sequence.md` step by step.
 
 ### Checkpoint Types
 
@@ -265,6 +268,7 @@ STATE="$AY/tracking/fix-loop-state.json"
    the equivalent of `/pause` (snapshot to `.ay/sessions/pause-{timestamp}.md`) and
    surface a notification (PushNotification if available). Wait for human direction;
    do not resume the same checkpoint automatically.
+   Run `bash .claude/hooks/fleet-heartbeat.sh status BLOCKED {N}` so the operator sees it.
 4. Leave `fix-loop-state.json` intact so the human can see the attempt history. It
    is reset when the human resolves the blocker and the checkpoint next passes.
 
@@ -429,7 +433,8 @@ If no server: wait for human to paste the "Copy Prompt" output
 
 ## Phase 11: FINALIZE
 
-1. Delete lock file `.ay/tracking/locks/task-{N}.lock`.
+1. Run `bash .claude/hooks/fleet-heartbeat.sh status DONE {N}`, then delete lock file
+   `.ay/tracking/locks/task-{N}.lock`.
 2. Update `.ay/tracking/BOARD.md`: move task to DONE with completion timestamp.
 3. Check if completing this task unblocks other tasks. Move any BLOCKED tasks to READY if all their dependencies are now DONE.
 4. Append entry to `.ay/tracking/AGENTS-LOG.md`:

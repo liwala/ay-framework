@@ -384,6 +384,8 @@ function install(targetRoot, runtime, installHooks) {
       // once when a session begins (its documented purpose), rather than on every
       // prompt.
       changed = addHookEntry(settings, "SessionStart", "", sessCmd) || changed;
+      // Fleet heartbeat: refreshes last_seen in .ay/fleet.json after tool calls.
+      changed = addHookEntry(settings, "PostToolUse", "", rtDir + "/hooks/fleet-heartbeat.sh") || changed;
       if (changed) {
         fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + "\n", "utf-8");
         actions.push("Registered hooks in " + rtDir + "/settings.json");
@@ -423,7 +425,7 @@ done
   //     Append to an existing .gitignore (only the missing lines) or create one.
   const gitignorePath = path.join(targetRoot, ".gitignore");
   const AYF_IGNORE_HEADER = "# ay-framework";
-  const ayfIgnorePaths = [".ay/locks/", ".ay/sessions/"];
+  const ayfIgnorePaths = [".ay/locks/", ".ay/sessions/", ".ay/fleet.json"];
   if (fileExists(gitignorePath)) {
     const existing = readFileOr(gitignorePath, "");
     const lines = existing.split(/\r?\n/);

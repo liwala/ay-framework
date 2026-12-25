@@ -246,6 +246,58 @@ sf_case "in-scope file with AYF_SCOPE_FENCE=block -> allowed" 0 '"decision":"all
 rm -rf "$SF_TMP"
 
 echo ""
+echo "Fleet heartbeat (issues #48, #65):"
+if command -v jq >/dev/null 2>&1; then
+  FH_HOOK="$FRAMEWORK_DIR/hooks/fleet-heartbeat.sh"
+  FH_TMP="$(mktemp -d)"
+  FH_FLEET="$FH_TMP/.ay/fleet.json"
+  mkdir -p "$FH_TMP/.ay/tracking/locks"
+  fh() { ( cd "$FH_TMP" && bash "$FH_HOOK" "$@" </dev/null ); }
+  fh_hook() { ( cd "$FH_TMP" && printf '{"session_id":"%s","tool_name":"Read"}' "$1" | bash "$FH_HOOK" ); }
+  # fh_check <label> <jq condition>
+  fh_check() {
+    if jq -e "$2" "$FH_FLEET" >/dev/null 2>&1; then
+      echo "  PASS  $1"; PASS=$((PASS+1))
+    else
+      echo "  FAIL  $1"; FAIL=$((FAIL+1)); cat "$FH_FLEET" 2>/dev/null || true
+    fi
+  }
+  fh_age() { jq '.agents |= map(.last_seen = "2020-01-01T00:00:00Z")' "$FH_FLEET" > "$FH_TMP/f" && mv "$FH_TMP/f" "$FH_FLEET"; }
+
+  fh_hook stranger
+  if [[ ! -e "$FH_FLEET" ]]; then
+    echo "  PASS  sessions without a lock are not tracked"; PASS=$((PASS+1))
+  else
+    echo "  FAIL  an unknown session was added"; FAIL=$((FAIL+1))
+  fi
+  printf 'agent: qa\ntask: 7\nsession: sess-7\n' > "$FH_TMP/.ay/tracking/locks/task-7.lock"
+  fh_hook sess-7
+  fh_check "a session owning a lock is added on its first tool call" '.agents[0] | .task_id == "7" and .session_id == "sess-7" and .status == "BUILDING"'
+  fh register db-deep 9 workspace:27 surface:52 sess-9
+  fh_check "register stores workspace, surface and session" '.agents[] | select(.surface_id == "db-deep") | .workspace == "workspace:27" and .surface == "surface:52" and .session_id == "sess-9"'
+  fh_age; fh_hook sess-9
+  fh_check "a tool call refreshes only that agent" '(.agents[] | select(.task_id == "9").last_seen > "2021") and (.agents[] | select(.task_id == "7").last_seen < "2021")'
+  fh status DONE 9
+  fh_check "status changes the entry without duplicating it" '(.agents | length) == 2 and (.agents[] | select(.task_id == "9").status) == "DONE"'
+  for i in 11 12 13 14 15 16 17 18; do fh status BUILDING "$i" & done; wait
+  fh_check "parallel writers do not lose entries" '.agents | length == 10'
+  if fh status SLEEPING 9 2>/dev/null; then
+    echo "  FAIL  unknown status accepted"; FAIL=$((FAIL+1))
+  else
+    echo "  PASS  unknown status rejected"; PASS=$((PASS+1))
+  fi
+  printf 'not json' > "$FH_FLEET"; fh_hook sess-7
+  if [[ "$(cat "$FH_FLEET")" == "not json" ]]; then
+    echo "  PASS  an unreadable fleet.json is left alone"; PASS=$((PASS+1))
+  else
+    echo "  FAIL  an unreadable fleet.json was overwritten"; FAIL=$((FAIL+1))
+  fi
+  rm -rf "$FH_TMP"
+else
+  echo "  WARN  jq absent — skipped fleet heartbeat checks"; WARN=$((WARN+1))
+fi
+
+echo ""
 echo "Ghost-op scan (task 88):"
 GS="$FRAMEWORK_DIR/bin/ayf-ghost-scan"
 if [[ -x "$GS" ]]; then

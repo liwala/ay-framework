@@ -23,10 +23,11 @@
 
 set -uo pipefail
 
-# Combined extended-regex of human-only operations. Leading (^|[^A-Za-z-]) avoids
-# matching inside longer words (e.g. "pushed", "merged").
-GHOST_RE='(^|[^A-Za-z-])git[[:space:]]+push([[:space:]]|$)'
-GHOST_RE="${GHOST_RE}|(^|[^A-Za-z-])git[[:space:]]+merge([[:space:]]|$)"
+# Combined extended-regex of human-only operations. The character classes on both
+# sides avoid matching inside longer words ("xgit push" is not git, "git merge-base"
+# is read-only) but accept markdown around a command: `git push`, _git push_, "push;".
+GHOST_RE='(^|[^A-Za-z-])git[[:space:]]+push([^A-Za-z0-9-]|$)'
+GHOST_RE="${GHOST_RE}|(^|[^A-Za-z-])git[[:space:]]+merge([^A-Za-z0-9-]|$)"
 GHOST_RE="${GHOST_RE}|(^|[^A-Za-z-])gh[[:space:]]+pr[[:space:]]+(create|merge)"
 GHOST_RE="${GHOST_RE}|(^|[^A-Za-z-])(npm|yarn|pnpm)[[:space:]]+publish"
 

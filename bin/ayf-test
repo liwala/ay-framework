@@ -281,6 +281,36 @@ else
   echo "  FAIL  false-positive on a clean plan"; FAIL=$((FAIL+1))
 fi
 
+# Directory targets are scanned recursively (issue #46)
+mkdir -p "$GS_TMP/plan/sub"
+printf 'step 1: build\n' > "$GS_TMP/plan/README.md"
+printf 'then git push origin main\n' > "$GS_TMP/plan/sub/sequence.md"
+GS_CODE=0
+GS_OUT="$("$GS" "$GS_TMP/plan" 2>&1)" || GS_CODE=$?
+if [[ "$GS_CODE" -eq 1 && "$GS_OUT" == *"GHOST-OP DETECTED"* && "$GS_OUT" == *"sub/sequence.md:1"* ]]; then
+  echo "  PASS  flags a ghost op inside a plan directory"; PASS=$((PASS+1))
+else
+  echo "  FAIL  directory scan missed a ghost op (exit $GS_CODE)"; FAIL=$((FAIL+1))
+fi
+
+# Markdown around the command does not hide it
+GS_MISSED=""
+for gs_line in '_git push_' 'run `git push`' 'git push; echo ok' '- `git merge`'; do
+  if printf '%s\n' "$gs_line" | "$GS" - >/dev/null 2>&1; then GS_MISSED="$GS_MISSED [$gs_line]"; fi
+done
+if [[ -z "$GS_MISSED" ]]; then
+  echo "  PASS  flags commands wrapped in markdown"; PASS=$((PASS+1))
+else
+  echo "  FAIL  missed:$GS_MISSED"; FAIL=$((FAIL+1))
+fi
+
+# Read-only lookalikes stay clean
+if printf 'git merge-base main HEAD\nxgit push\ngit push-notes\n' | "$GS" - >/dev/null 2>&1; then
+  echo "  PASS  lookalikes (git merge-base, xgit) are not flagged"; PASS=$((PASS+1))
+else
+  echo "  FAIL  false-positive on lookalikes"; FAIL=$((FAIL+1))
+fi
+
 # stdin mode works
 if printf 'git push\n' | "$GS" - >/dev/null 2>&1; then
   echo "  FAIL  stdin mode did not flag 'git push'"; FAIL=$((FAIL+1))

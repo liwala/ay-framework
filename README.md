@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="#install"><img src="https://img.shields.io/badge/npx-ay--framework-7c3aed?style=for-the-badge&logo=npm&logoColor=white" alt="Install"/></a>
-  <a href="#the-go-cycle"><img src="https://img.shields.io/badge//%2Fgo-autonomous_cycle-06b6d4?style=for-the-badge" alt="/go"/></a>
+  <a href="#the-go-cycle"><img src="https://img.shields.io/badge//%2Fgo-build_cycle-06b6d4?style=for-the-badge" alt="/go"/></a>
   <a href="#modes"><img src="https://img.shields.io/badge/6_modes-27_commands-7c3aed?style=for-the-badge" alt="Modes"/></a>
   <a href="#install"><img src="https://img.shields.io/badge/6_runtimes-Claude%20%7C%20Cursor%20%7C%20Windsurf%20%7C%20Codex%20%7C%20Trae%20%7C%20Kiro-06b6d4?style=for-the-badge" alt="Runtimes"/></a>
 </p>

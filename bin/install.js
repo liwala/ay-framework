@@ -64,8 +64,18 @@ function copyFile(src, dest) {
 // Returns true if the settings object was modified.
 function addHookEntry(settings, event, matcher, command) {
   settings.hooks = (settings.hooks && typeof settings.hooks === "object") ? settings.hooks : {};
-  const list = Array.isArray(settings.hooks[event]) ? settings.hooks[event] : [];
+  let list = Array.isArray(settings.hooks[event]) ? settings.hooks[event] : [];
   settings.hooks[event] = list;
+
+  // Older installs registered some hooks under a matcher that can never match a tool
+  // name, such as "Bash(git commit*)". Drop those entries so they are added correctly.
+  for (const g of list) {
+    if (g && Array.isArray(g.hooks) && /^Bash\(/.test(g.matcher || "")) {
+      g.hooks = g.hooks.filter(h => !(h && h.command === command));
+    }
+  }
+  settings.hooks[event] = list.filter(g => !(g && Array.isArray(g.hooks) && g.hooks.length === 0));
+  list = settings.hooks[event];
 
   const alreadyRegistered = list.some(g =>
     g && Array.isArray(g.hooks) && g.hooks.some(h => h && h.command === command));
@@ -84,6 +94,28 @@ function addHookEntry(settings, event, matcher, command) {
 function fileExists(p) {
   try {
     return fs.existsSync(p);
+  } catch {
+    return false;
+  }
+}
+
+// Optional companions. Never installed without an explicit yes (prompt or --with-extras).
+const OPTIONAL_TOOLS = [
+  { name: "sheal", purpose: "session retrospectives and learning capture" },
+  { name: "opensrc", purpose: "read the source code of any package" },
+];
+
+function commandExists(name) {
+  const { spawnSync } = require("child_process");
+  const finder = process.platform === "win32" ? "where" : "which";
+  return spawnSync(finder, [name], { stdio: "ignore" }).status === 0;
+}
+
+function hasPlaywright(targetRoot) {
+  if (commandExists("playwright")) return true;
+  try {
+    require.resolve("playwright/package.json", { paths: [targetRoot, __dirname] });
+    return true;
   } catch {
     return false;
   }
@@ -344,14 +376,16 @@ function install(targetRoot, runtime, installHooks) {
       const sessCmd = rtDir + "/hooks/session-start.sh";
       let changed = false;
       // Pre-commit guard: Claude Code has no native "PreCommit" event, so git
-      // commits (which run through the Bash tool) are intercepted with a scoped
-      // PreToolUse matcher. Scope to `git commit` so the hook fires only on
-      // commits, not on every Bash call.
-      changed = addHookEntry(settings, "PreToolUse", "Bash(git commit*)", preCmd) || changed;
+      // commits (which run through the Bash tool) are intercepted with a PreToolUse
+      // hook. A matcher selects tool names only, so "Bash(git commit*)" would never
+      // fire; the script itself exits at once for anything but `git commit`.
+      changed = addHookEntry(settings, "PreToolUse", "Bash", preCmd) || changed;
       // Session-start hook: register under the real SessionStart event so it runs
       // once when a session begins (its documented purpose), rather than on every
       // prompt.
       changed = addHookEntry(settings, "SessionStart", "", sessCmd) || changed;
+      // Fleet heartbeat: refreshes last_seen in .ay/fleet.json after tool calls.
+      changed = addHookEntry(settings, "PostToolUse", "", rtDir + "/hooks/fleet-heartbeat.sh") || changed;
       if (changed) {
         fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + "\n", "utf-8");
         actions.push("Registered hooks in " + rtDir + "/settings.json");
@@ -391,7 +425,7 @@ done
   //     Append to an existing .gitignore (only the missing lines) or create one.
   const gitignorePath = path.join(targetRoot, ".gitignore");
   const AYF_IGNORE_HEADER = "# ay-framework";
-  const ayfIgnorePaths = [".ay/locks/", ".ay/sessions/"];
+  const ayfIgnorePaths = [".ay/locks/", ".ay/sessions/", ".ay/fleet.json"];
   if (fileExists(gitignorePath)) {
     const existing = readFileOr(gitignorePath, "");
     const lines = existing.split(/\r?\n/);
@@ -421,6 +455,10 @@ async function main() {
   const flagGlobal = args.includes("--global");
   const flagLocal = args.includes("--local");
   const flagYes = args.includes("--yes") || args.includes("-y");
+  // true/false once decided; null means nobody was asked yet. --no-extras wins.
+  let extras = null;
+  if (args.includes("--with-extras")) extras = true;
+  if (args.includes("--no-extras")) extras = false;
 
   printHeader();
 
@@ -481,6 +519,15 @@ async function main() {
     const hooksAnswer = await ask(rl, "  Install hooks? [Y/n]: ");
     if (hooksAnswer.toLowerCase() === "n") installHooks = false;
 
+    const missingTools = OPTIONAL_TOOLS.filter((t) => !commandExists(t.name));
+    if (extras === null && missingTools.length > 0) {
+      print("");
+      print("  ay-framework works best with these optional tools (global npm packages):");
+      for (const t of missingTools) print("    - " + t.name.padEnd(8) + " " + t.purpose);
+      const extrasAnswer = await ask(rl, "  Install them now? [y/N]: ");
+      extras = /^y(es)?$/i.test(extrasAnswer);
+    }
+
     rl.close();
   }
 
@@ -491,37 +538,21 @@ async function main() {
   // Run install
   const actions = install(targetRoot, runtime, installHooks);
 
-  // Install opensrc (source code reader)
-  try {
-    const { execSync } = require("child_process");
-    execSync("which opensrc 2>/dev/null || where opensrc 2>nul", { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] });
-    actions.push("opensrc -- already installed");
-  } catch {
-    try {
-      const { execSync } = require("child_process");
-      print("  Installing opensrc (source code reader)...");
-      execSync("npm install -g opensrc", { stdio: "pipe" });
-      actions.push("opensrc -- installed globally");
-    } catch {
-      actions.push("opensrc -- install manually: npm install -g opensrc");
-    }
-  }
-
-  // Install sheal
-  try {
-    const { execSync } = require("child_process");
-    const shealCheck = execSync("which sheal 2>/dev/null || where sheal 2>nul", { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] }).trim();
-    if (shealCheck) {
-      actions.push("sheal -- already installed");
-    }
-  } catch {
-    try {
-      const { execSync } = require("child_process");
-      print("  Installing sheal (session intelligence)...");
-      execSync("npm install -g sheal", { stdio: "pipe" });
-      actions.push("sheal -- installed globally");
-    } catch {
-      actions.push("sheal -- install manually: npm install -g sheal");
+  // Optional global tools: only ever installed with explicit consent.
+  if (extras === null) extras = false; // non-interactive without a flag
+  for (const tool of OPTIONAL_TOOLS) {
+    if (commandExists(tool.name)) {
+      actions.push(tool.name + " -- already installed");
+    } else if (extras) {
+      print("  Installing " + tool.name + " (" + tool.purpose + ")...");
+      try {
+        require("child_process").execSync("npm install -g " + tool.name, { stdio: "pipe" });
+        actions.push(tool.name + " -- installed globally");
+      } catch {
+        actions.push(tool.name + " -- install failed, run: npm install -g " + tool.name);
+      }
+    } else {
+      actions.push(tool.name + " -- optional, not installed (npm install -g " + tool.name + ")");
     }
   }
 
@@ -533,6 +564,11 @@ async function main() {
     print("    + " + action);
   }
   print("");
+  if (!hasPlaywright(targetRoot)) {
+    print("  ! Playwright not found -- /self-test and /review-pack need it.");
+    print("    Run: npm install -g playwright && playwright install chromium");
+    print("");
+  }
   print("  ─────────────────────────────────────────────────────");
   print("  How it works:");
   print("");

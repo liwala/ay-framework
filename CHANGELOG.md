@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- The installer and `./setup` no longer install `sheal` and `opensrc` globally without
+  consent. They ask (default no); `--with-extras` / `--no-extras` answer in advance (#50).
+- GitHub Actions are pinned to commit SHAs (#73).
+- `/operator` parses permission dialogs with a tested function, approves only single plain
+  commands, and sends no keys to a prompt it may not approve (#56).
+
+### Changed
+- The pre-commit hook now runs: it was registered under a matcher that never fires.
+  Re-running the installer repairs existing projects. `AYF_SCOPE_FENCE=block` stops
+  out-of-scope commits, `AYF_SCOPE_STRICT=1` requires a declared scope (#52, #55).
+- Context warnings start at 70% and the snapshot is taken at 90% (was 60% and 80%);
+  `AYF_CONTEXT_THRESHOLD` sets the snapshot level per session (#63).
+- `/operator` starts sub-agents as splits of the current workspace (#57, #62) and requires
+  a review before a task is DONE (#59).
+
+### Added
+- `hooks/fleet-heartbeat.sh` keeps `.ay/fleet.json` current: status, `last_seen`,
+  workspace, surface and session id of each agent (#48, #65).
+
+### Fixed
+- `ayf-ghost-scan` catches commands wrapped in markdown (#46).
+- The verdict watcher reports a timeout as a failure (#61).
+
 ## [1.8.0] - 2026-07-12
 
 ### Added — Operator & Fleet Governance (v1.8)

@@ -7,8 +7,8 @@
 // Notes:
 // - The installer is invoked as `install.js --local --yes`, which targets the
 //   child process's cwd. Each test gets a fresh mkdtemp dir.
-// - `install.js` also best-effort installs `opensrc`/`sheal` globally; those are
-//   wrapped in try/catch inside the installer and never fail the run.
+// - Global npm packages are optional: a plain `--yes` run must never install one
+//   (see the "optional tools" tests, which put a recording npm first on PATH).
 // - CORE_FILES come from sources that are committed to git (templates/, hooks/),
 //   so they always install. BUNDLED_ASSETS (Human/, lifecycle-demo.html) are
 //   copied only when their sources exist in the repo under test; see the
@@ -171,6 +171,72 @@ test(".gitignore is not duplicated on re-install", () => {
     const gitignore = fs.readFileSync(path.join(dir, ".gitignore"), "utf-8");
     const occurrences = gitignore.split(".ay/locks/").length - 1;
     assert.strictEqual(occurrences, 1, ".ay/locks/ should appear exactly once");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ── Optional tools need consent (issue #50) ────────────────────────────────
+
+/** Run the installer with a fake npm that records its arguments. */
+function runWithFakeNpm(flags) {
+  const dir = mkTempDir();
+  const bin = mkTempDir();
+  const log = path.join(bin, "npm.log");
+  try {
+    fs.writeFileSync(path.join(bin, "npm"), `#!/bin/sh\necho "$@" >> "${log}"\n`, { mode: 0o755 });
+    // Only node, the fake npm and the system tools: no sheal/opensrc from the host.
+    fs.symlinkSync(process.execPath, path.join(bin, "node"));
+    const out = execFileSync(process.execPath, [INSTALL_JS, "--local", "--yes", ...flags], {
+      cwd: dir,
+      encoding: "utf-8",
+      env: { ...process.env, PATH: `${bin}:/usr/bin:/bin` },
+    });
+    return { out, npm: fs.existsSync(log) ? fs.readFileSync(log, "utf-8") : "" };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(bin, { recursive: true, force: true });
+  }
+}
+
+test("optional tools are not installed without consent", () => {
+  for (const flags of [[], ["--no-extras"], ["--with-extras", "--no-extras"]]) {
+    const { out, npm } = runWithFakeNpm(flags);
+    assert.strictEqual(npm, "", `npm must not run with flags: ${flags.join(" ") || "(none)"}`);
+    assert.match(out, /sheal -- optional, not installed/);
+  }
+});
+
+test("--with-extras installs the optional tools", () => {
+  const { npm } = runWithFakeNpm(["--with-extras"]);
+  assert.match(npm, /install -g sheal/);
+  assert.match(npm, /install -g opensrc/);
+});
+
+test("installer warns when Playwright is missing", () => {
+  assert.match(runWithFakeNpm([]).out, /Playwright not found/);
+});
+
+// ── Hook registration ──────────────────────────────────────────────────────
+
+test("pre-commit hook is registered under a matcher that can fire", () => {
+  const dir = mkTempDir();
+  const settingsPath = path.join(dir, ".claude/settings.json");
+  const command = ".claude/hooks/pre-commit-check.sh";
+  try {
+    // An older install used "Bash(git commit*)", which matches no tool name.
+    fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
+    fs.writeFileSync(settingsPath, JSON.stringify({
+      hooks: { PreToolUse: [
+        { matcher: "Bash(git commit*)", hooks: [{ type: "command", command }] },
+        { matcher: "Edit", hooks: [{ type: "command", command: "mine.sh" }] },
+      ] },
+    }));
+    runInstall(dir);
+    const groups = JSON.parse(fs.readFileSync(settingsPath, "utf-8")).hooks.PreToolUse;
+    const matchers = groups.filter((g) => g.hooks.some((h) => h.command === command)).map((g) => g.matcher);
+    assert.deepStrictEqual(matchers, ["Bash"]);
+    assert.ok(groups.some((g) => g.matcher === "Edit"), "user hooks must be kept");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

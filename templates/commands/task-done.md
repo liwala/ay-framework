@@ -31,7 +31,8 @@ If the task is not IN PROGRESS or not locked, warn the human and ask how to proc
 
 ## Step 2: Delete Lock
 
-Remove `.ay/tracking/locks/task-{N}.lock`.
+Run `bash .claude/hooks/fleet-heartbeat.sh status DONE {N}`, then remove
+`.ay/tracking/locks/task-{N}.lock`.
 
 ## Step 3: Update Board
 

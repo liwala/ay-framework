@@ -68,7 +68,14 @@ cat >> "$MANIFEST" <<EOF
     assigned_at: $(date -u +%Y-%m-%dT%H:%M:%SZ)
     workspace: $WS
 EOF
+
+# Live registry: who runs where. The session id lets the heartbeat hook recognise the agent.
+SESSION_ID=$(uuidgen | tr 'A-Z' 'a-z')
+bash .claude/hooks/fleet-heartbeat.sh register "task-{N}-{short-title}" {N} "$WS" "" "$SESSION_ID"
 ```
+
+`manifest.yaml` is the dispatch history and is not updated afterwards. For the current
+state of an agent (status, `last_seen`, session id) read `.ay/fleet.json`.
 
 Each entry has exactly these fields:
 - `surface_id` — the surface name (the renamed workspace, e.g. `task-52-ayf-server`).
@@ -79,7 +86,7 @@ Each entry has exactly these fields:
 ## Step 4: Launch Claude and dispatch
 
 ```bash
-cmux send --workspace "$WS" "cd $(pwd) && claude"
+cmux send --workspace "$WS" "cd $(pwd) && claude --session-id $SESSION_ID"
 cmux send-key --workspace "$WS" "enter"
 
 # Poll for ready — never blind-sleep

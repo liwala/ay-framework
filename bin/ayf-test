@@ -82,7 +82,7 @@ echo "Plan drift detector:"
 DRIFT="$FRAMEWORK_DIR/bin/ayf-drift-check"
 DRIFT_TMP="$(mktemp -d)"
 trap 'rm -rf "$DRIFT_TMP"' EXIT
-( cd "$DRIFT_TMP" && git init -q && git commit -q --allow-empty -m init )
+( cd "$DRIFT_TMP" && git init -q && git -c user.name=ayf-test -c user.email=ayf-test@localhost commit -q --allow-empty -m init )
 printf '## Files to Create\n- `%s`\n- `does/not/exist.ts`\n' "present.txt" > "$DRIFT_TMP/task.md"
 : > "$DRIFT_TMP/present.txt"
 
@@ -167,7 +167,7 @@ else
 fi
 
 echo ""
-echo "Context-pressure auto-pause hook:"
+echo "Context-pressure hook:"
 CP_HOOK="$FRAMEWORK_DIR/hooks/context-pressure.sh"
 if [[ -x "$CP_HOOK" ]]; then
   echo "  PASS  hook is executable"; PASS=$((PASS+1))
@@ -180,13 +180,13 @@ mkdir -p "$CP_TMP/.ay/tracking/locks"
 printf 'task-99\nagent: qa\nsession: cptest\nphase: TEST\n' > "$CP_TMP/.ay/tracking/locks/task-99.lock"
 printf '{"context_pressure_threshold":0.8}\n' > "$CP_TMP/.ay/config.json"
 
-# Over threshold -> snapshot written + PAUSED message, task id resolved by session
+# Over threshold -> snapshot written + /compact advice, task id resolved by session
 CP_OUT="$(cd "$CP_TMP" && CLAUDE_CONTEXT_TOKENS=180000 CLAUDE_CONTEXT_WINDOW=200000 CLAUDE_CODE_SESSION_ID=cptest bash "$CP_HOOK" </dev/null 2>&1 || true)"
 CP_SNAP="$(find "$CP_TMP/.ay/tracking" -name 'context-snapshot-*.json' 2>/dev/null | head -1)"
-if [[ -n "$CP_SNAP" ]] && printf '%s' "$CP_OUT" | grep -q "PAUSED"; then
-  echo "  PASS  over-threshold writes snapshot + prints PAUSED"; PASS=$((PASS+1))
+if [[ -n "$CP_SNAP" ]] && printf '%s' "$CP_OUT" | grep -q "run /compact now"; then
+  echo "  PASS  over-threshold writes snapshot + advises /compact"; PASS=$((PASS+1))
 else
-  echo "  FAIL  over-threshold did not pause/snapshot"; FAIL=$((FAIL+1))
+  echo "  FAIL  over-threshold did not snapshot"; FAIL=$((FAIL+1))
 fi
 
 # Snapshot content: required fields present, session-owned task id + phase resolved
@@ -210,7 +210,166 @@ if find "$CP_TMP2/.ay/tracking" -name 'context-snapshot-*.json' 2>/dev/null | gr
 else
   echo "  PASS  below-threshold writes no snapshot"; PASS=$((PASS+1))
 fi
+
+# Default levels, without a config file (issue #63)
+rm -f "$CP_TMP2/.ay/config.json"
+cp_level() { ( cd "$CP_TMP2" && env CLAUDE_CONTEXT_WINDOW=100 CLAUDE_CONTEXT_TOKENS="$1" "${2:-X=1}" bash "$CP_HOOK" </dev/null 2>&1 ); }
+CP_BAD=""
+[[ -z "$(cp_level 69)" ]] || CP_BAD="$CP_BAD 69%-not-silent"
+[[ "$(cp_level 70)" == *"finish this step"* ]] || CP_BAD="$CP_BAD 70%-no-warning"
+[[ "$(cp_level 89)" != *"State snapshot"* ]] || CP_BAD="$CP_BAD 89%-snapshot"
+[[ "$(cp_level 91 AYF_CONTEXT_THRESHOLD=95)" != *"State snapshot"* ]] || CP_BAD="$CP_BAD override-ignored"
+[[ "$(cp_level 90)" == *"State snapshot"* ]] || CP_BAD="$CP_BAD 90%-no-snapshot"
+if [[ -z "$CP_BAD" ]]; then
+  echo "  PASS  warns at 70%, snapshots at 90%, threshold can be set per session"; PASS=$((PASS+1))
+else
+  echo "  FAIL  context levels:$CP_BAD"; FAIL=$((FAIL+1))
+fi
 rm -rf "$CP_TMP" "$CP_TMP2"
+
+echo ""
+echo "Pre-commit scope fence (issues #52, #55):"
+SF_HOOK="$FRAMEWORK_DIR/hooks/pre-commit-check.sh"
+SF_TMP="$(mktemp -d)"
+mkdir -p "$SF_TMP/.ay/tracking/locks" "$SF_TMP/.ay/tasks" "$SF_TMP/src" "$SF_TMP/other"
+printf 'agent: qa\ntask: 7\n' > "$SF_TMP/.ay/tracking/locks/task-7.lock"
+( cd "$SF_TMP" && git init -q && : > src/in.ts && : > other/out.ts && git add src/in.ts other/out.ts )
+
+# sf_case <label> <expected-exit> <expected-text> [VAR=value...]
+sf_case() {
+  local label="$1" want="$2" text="$3" code=0 out; shift 3
+  out="$(cd "$SF_TMP" && printf '%s' "${SF_PAYLOAD:-}" | env "$@" bash "$SF_HOOK" 2>/dev/null)" || code=$?
+  if [[ "$code" -eq "$want" && "$out" == *"$text"* ]] && { [[ -z "$out" ]] || node -e 'JSON.parse(process.argv[1])' "$out" 2>/dev/null; }; then
+    echo "  PASS  $label"; PASS=$((PASS+1))
+  else
+    echo "  FAIL  $label (exit $code, output: $out)"; FAIL=$((FAIL+1))
+  fi
+}
+sf_case "no declared scope -> visible warning, commit allowed" 0 'No scope declared' X=1
+sf_case "no declared scope + AYF_SCOPE_STRICT=1 -> blocked" 2 '"decision":"deny"' AYF_SCOPE_STRICT=1
+printf '# Task\n## Scope\n- `src/`\n' > "$SF_TMP/.ay/tasks/7-demo.md"
+sf_case "out-of-scope file, default -> warning naming the file" 0 'other/out.ts' X=1
+sf_case "out-of-scope file, AYF_SCOPE_FENCE=block -> blocked" 2 '"decision":"deny"' AYF_SCOPE_FENCE=block
+sf_case "AYF_SCOPE_FENCE=off -> allowed" 0 '"decision":"allow"' AYF_SCOPE_FENCE=off
+SF_PAYLOAD='{"tool_name":"Bash","tool_input":{"command":"git -C . commit -m x"}}'
+sf_case "git commit payload is checked" 2 'other/out.ts' AYF_SCOPE_FENCE=block
+SF_PAYLOAD='{"tool_name":"Bash","tool_input":{"command":"git log --oneline"}}'
+sf_case "other Bash calls are ignored" 0 '' AYF_SCOPE_FENCE=block
+SF_PAYLOAD=''
+( cd "$SF_TMP" && git rm -q --cached other/out.ts )
+sf_case "in-scope file with AYF_SCOPE_FENCE=block -> allowed" 0 '"decision":"allow"' AYF_SCOPE_FENCE=block
+rm -rf "$SF_TMP"
+
+echo ""
+echo "Fleet heartbeat (issues #48, #65):"
+if command -v jq >/dev/null 2>&1; then
+  FH_HOOK="$FRAMEWORK_DIR/hooks/fleet-heartbeat.sh"
+  FH_TMP="$(mktemp -d)"
+  FH_FLEET="$FH_TMP/.ay/fleet.json"
+  mkdir -p "$FH_TMP/.ay/tracking/locks"
+  fh() { ( cd "$FH_TMP" && bash "$FH_HOOK" "$@" </dev/null ); }
+  fh_hook() { ( cd "$FH_TMP" && printf '{"session_id":"%s","tool_name":"Read"}' "$1" | bash "$FH_HOOK" ); }
+  # fh_check <label> <jq condition>
+  fh_check() {
+    if jq -e "$2" "$FH_FLEET" >/dev/null 2>&1; then
+      echo "  PASS  $1"; PASS=$((PASS+1))
+    else
+      echo "  FAIL  $1"; FAIL=$((FAIL+1)); cat "$FH_FLEET" 2>/dev/null || true
+    fi
+  }
+  fh_age() { jq '.agents |= map(.last_seen = "2020-01-01T00:00:00Z")' "$FH_FLEET" > "$FH_TMP/f" && mv "$FH_TMP/f" "$FH_FLEET"; }
+
+  fh_hook stranger
+  if [[ ! -e "$FH_FLEET" ]]; then
+    echo "  PASS  sessions without a lock are not tracked"; PASS=$((PASS+1))
+  else
+    echo "  FAIL  an unknown session was added"; FAIL=$((FAIL+1))
+  fi
+  printf 'agent: qa\ntask: 7\nsession: sess-7\n' > "$FH_TMP/.ay/tracking/locks/task-7.lock"
+  fh_hook sess-7
+  fh_check "a session owning a lock is added on its first tool call" '.agents[0] | .task_id == "7" and .session_id == "sess-7" and .status == "BUILDING"'
+  fh register db-deep 9 workspace:27 surface:52 sess-9
+  fh_check "register stores workspace, surface and session" '.agents[] | select(.surface_id == "db-deep") | .workspace == "workspace:27" and .surface == "surface:52" and .session_id == "sess-9"'
+  fh_age; fh_hook sess-9
+  fh_check "a tool call refreshes only that agent" '(.agents[] | select(.task_id == "9").last_seen > "2021") and (.agents[] | select(.task_id == "7").last_seen < "2021")'
+  fh status DONE 9
+  fh_check "status changes the entry without duplicating it" '(.agents | length) == 2 and (.agents[] | select(.task_id == "9").status) == "DONE"'
+  for i in 11 12 13 14 15 16 17 18; do fh status BUILDING "$i" & done; wait
+  fh_check "parallel writers do not lose entries" '.agents | length == 10'
+  if fh status SLEEPING 9 2>/dev/null; then
+    echo "  FAIL  unknown status accepted"; FAIL=$((FAIL+1))
+  else
+    echo "  PASS  unknown status rejected"; PASS=$((PASS+1))
+  fi
+  printf 'not json' > "$FH_FLEET"; fh_hook sess-7
+  if [[ "$(cat "$FH_FLEET")" == "not json" ]]; then
+    echo "  PASS  an unreadable fleet.json is left alone"; PASS=$((PASS+1))
+  else
+    echo "  FAIL  an unreadable fleet.json was overwritten"; FAIL=$((FAIL+1))
+  fi
+  rm -rf "$FH_TMP"
+else
+  echo "  WARN  jq absent — skipped fleet heartbeat checks"; WARN=$((WARN+1))
+fi
+
+echo ""
+echo "Operator permission parsing (issue #56):"
+if command -v jq >/dev/null 2>&1; then
+  # Test the functions as shipped: cut them out of the installed command file.
+  OP_MD="$FRAMEWORK_DIR/templates/commands/operator.md"
+  OP_TMP="$(mktemp -d)"
+  RULES="$OP_TMP/rules.json"; AY="$OP_TMP"
+  printf '%s' '{"rules":[{"pattern":"git push","decision":"deny"},{"pattern":"^(git (status|log|diff)|find|grep)( |$)","decision":"allow"}]}' > "$RULES"
+  op_function() { sed -n "/^$1() {/,/^}/p" "$OP_MD"; }
+  eval "$(op_function decide)"; eval "$(op_function extract_pending_command)"; eval "$(op_function log)"
+  op_check() {
+    if [[ "$2" == "$3" ]]; then
+      echo "  PASS  $1"; PASS=$((PASS+1))
+    else
+      echo "  FAIL  $1 (expected '$2', got '$3')"; FAIL=$((FAIL+1))
+    fi
+  }
+  op_check "inline dialog" 'git log --oneline' "$(extract_pending_command $'Do you want to run `git log --oneline`?\n❯ 1. Yes\n  2. Yes, allow all\n  3. No')"
+  op_check "boxed dialog with description" 'git status --short' "$(extract_pending_command $'│ Bash command │\n│   git status --short │\n│   Show changed files │\n│ Do you want to proceed? │\n│ ❯ 1. Yes │\n│   2. No │\n Esc to cancel')"
+  op_check "wrapped command is not guessed" '' "$(extract_pending_command $'Bash command\n  find . -name old\n  -delete\nDo you want to proceed?\n❯ 1. Yes\n  2. No')"
+  op_check "answered dialog in the scrollback is ignored" '' "$(extract_pending_command $'Do you want to run `git log`?\n❯ 1. Yes\n  2. No\nDone, building now')"
+  op_check "question without options is ignored" '' "$(extract_pending_command 'Do you want to run `git log`?')"
+  op_check "ordinary output is ignored" '' "$(extract_pending_command $'Working...\ngit log')"
+  op_check "allow rule" allow "$(decide 'git log --oneline')"
+  op_check "Bash(...) form" allow "$(decide 'Bash(git status --short)')"
+  op_check "deny rule wins" deny "$(decide 'git status && git push')"
+  op_check "no rule" prompt "$(decide 'rm -rf build')"
+  op_check "missing rules file" prompt "$(RULES=/nonexistent decide 'git log')"
+  for op_cmd in 'git log; rm -rf x' 'git log | sh' 'grep a b > c' 'grep $(id) x' 'grep `id` x' 'find . -delete' 'find . -exec rm {} +' $'git log\nrm x'; do
+    op_check "not auto-approved: ${op_cmd//$'\n'/ [newline] }" prompt "$(decide "$op_cmd")"
+  done
+  log 2026-01-01T00:00:00Z HOLD s1 7 'grep "a b" c' 'no rule' >/dev/null
+  op_check "log line with quotes is valid JSON" 'grep "a b" c' "$(jq -r .subject "$OP_TMP/operator-log.jsonl" 2>/dev/null || true)"
+
+  # A stalled agent on a prompt the operator may not approve must receive no keys.
+  eval "$(op_function age_seconds)"; eval "$(op_function on_agent)"; eval "$(op_function approve)"
+  eval "$(op_function nudge)"; eval "$(op_function operator_tick)"
+  # shellcheck disable=SC2034
+  FLEET="$OP_TMP/fleet.json" STALL_SECONDS=300
+  printf '%s' '{"agents":[{"surface_id":"a","workspace":"workspace:1","surface":"surface:2","task_id":"7","status":"BUILDING","last_seen":"2020-01-01T00:00:00Z"}]}' > "$FLEET"
+  cmux() { case "$1" in read-screen) printf '%s\n' "$OP_SCREEN" ;; *) echo "$*" >> "$OP_TMP/keys" ;; esac; }
+  op_tick() { OP_SCREEN="$1"; : > "$OP_TMP/keys"; operator_tick >/dev/null; cat "$OP_TMP/keys"; }
+  op_check "stalled on an unapproved prompt: no keys sent" '' "$(op_tick $'Do you want to run `rm -rf x`?\n❯ 1. Yes\n  2. No')"
+  op_check "stalled on an unreadable prompt: no keys sent" '' "$(op_tick $'Something new\n❯ 1. Yes\n  2. No')"
+  op_check "stalled on a read-only prompt: approved in its own pane" 'send --workspace workspace:1 --surface surface:2 1' "$(op_tick $'Do you want to run `git log`?\n❯ 1. Yes\n  2. No' | head -1)"
+  op_check "stalled without a prompt: nudged" 2 "$(op_tick 'idle' | wc -l | tr -d ' ')"
+  unset -f cmux
+
+  # Background watcher (issue #61): success and timeout must be distinguishable.
+  eval "$(op_function wait_for_verdicts)"
+  printf 'VERDICT: old\nVERDICT: a\nVERDICT: b\n' > "$OP_TMP/h.md"
+  op_check "watcher: enough new verdicts" 'found 2/2 exit 0' "$(wait_for_verdicts "$OP_TMP/h.md" 2 0 1 0 | tr '\n' ' '; echo "exit ${PIPESTATUS[0]}")"
+  op_check "watcher: timeout exits non-zero" 'timeout 2/3 exit 1' "$(wait_for_verdicts "$OP_TMP/h.md" 3 0 1 0 | tr '\n' ' '; echo "exit ${PIPESTATUS[0]}")"
+  op_check "watcher: missing file times out" 'timeout 0/1 exit 1' "$(wait_for_verdicts "$OP_TMP/none.md" 1 0 0 0 | tr '\n' ' '; echo "exit ${PIPESTATUS[0]}")"
+  rm -rf "$OP_TMP"
+else
+  echo "  WARN  jq absent — skipped operator parsing checks"; WARN=$((WARN+1))
+fi
 
 echo ""
 echo "Ghost-op scan (task 88):"
@@ -246,6 +405,36 @@ if "$GS" "$GS_TMP/clean.md" >/dev/null 2>&1; then
   echo "  PASS  no false-positive on quoted/past-tense mentions"; PASS=$((PASS+1))
 else
   echo "  FAIL  false-positive on a clean plan"; FAIL=$((FAIL+1))
+fi
+
+# Directory targets are scanned recursively (issue #46)
+mkdir -p "$GS_TMP/plan/sub"
+printf 'step 1: build\n' > "$GS_TMP/plan/README.md"
+printf 'then git push origin main\n' > "$GS_TMP/plan/sub/sequence.md"
+GS_CODE=0
+GS_OUT="$("$GS" "$GS_TMP/plan" 2>&1)" || GS_CODE=$?
+if [[ "$GS_CODE" -eq 1 && "$GS_OUT" == *"GHOST-OP DETECTED"* && "$GS_OUT" == *"sub/sequence.md:1"* ]]; then
+  echo "  PASS  flags a ghost op inside a plan directory"; PASS=$((PASS+1))
+else
+  echo "  FAIL  directory scan missed a ghost op (exit $GS_CODE)"; FAIL=$((FAIL+1))
+fi
+
+# Markdown around the command does not hide it
+GS_MISSED=""
+for gs_line in '_git push_' 'run `git push`' 'git push; echo ok' '- `git merge`'; do
+  if printf '%s\n' "$gs_line" | "$GS" - >/dev/null 2>&1; then GS_MISSED="$GS_MISSED [$gs_line]"; fi
+done
+if [[ -z "$GS_MISSED" ]]; then
+  echo "  PASS  flags commands wrapped in markdown"; PASS=$((PASS+1))
+else
+  echo "  FAIL  missed:$GS_MISSED"; FAIL=$((FAIL+1))
+fi
+
+# Read-only lookalikes stay clean
+if printf 'git merge-base main HEAD\nxgit push\ngit push-notes\n' | "$GS" - >/dev/null 2>&1; then
+  echo "  PASS  lookalikes (git merge-base, xgit) are not flagged"; PASS=$((PASS+1))
+else
+  echo "  FAIL  false-positive on lookalikes"; FAIL=$((FAIL+1))
 fi
 
 # stdin mode works

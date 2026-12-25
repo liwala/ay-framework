@@ -82,7 +82,7 @@ echo "Plan drift detector:"
 DRIFT="$FRAMEWORK_DIR/bin/ayf-drift-check"
 DRIFT_TMP="$(mktemp -d)"
 trap 'rm -rf "$DRIFT_TMP"' EXIT
-( cd "$DRIFT_TMP" && git init -q && git commit -q --allow-empty -m init )
+( cd "$DRIFT_TMP" && git init -q && git -c user.name=ayf-test -c user.email=ayf-test@localhost commit -q --allow-empty -m init )
 printf '## Files to Create\n- `%s`\n- `does/not/exist.ts`\n' "present.txt" > "$DRIFT_TMP/task.md"
 : > "$DRIFT_TMP/present.txt"
 
